@@ -1,20 +1,12 @@
 package tupliplib
 
 import (
-	"github.com/francoispqt/onelog"
-	"os"
+	"log/slog"
 )
 
-var logger *onelog.Logger
+var logger = slog.New(slog.DiscardHandler)
 
-func init() {
-	logger = onelog.New(
-		os.Stdout,
-		onelog.WARN|onelog.ERROR|onelog.FATAL,
-	)
-}
-
-// UseLogger sets a custom Logger for the package.
-func UseLogger(newLogger *onelog.Logger) {
+// UseLogger sets a custom Logger for the package. By default, nothing is logged.
+func UseLogger(newLogger *slog.Logger) {
 	logger = newLogger
 }

@@ -3,33 +3,33 @@ package tupliplib
 import (
 	"errors"
 	"fmt"
-	"github.com/gofunky/pyraset/v2"
 	"math"
-	"sort"
+	"math/bits"
+	"slices"
 	"strings"
 )
 
-// packInSet packs a set as subset into a new set.
-func packInSet(subSet mapset.Set) (result mapset.Set) {
-	return mapset.NewSet(subSet)
-}
-
-// mergeSets merges the second given set into the first one.
-func mergeSets(left mapset.Set, right mapset.Set) (result mapset.Set) {
-	return left.Union(right)
-}
-
-// power build a power of the given set.
-func power(inputSet mapset.Set) mapset.Set {
-	return inputSet.PowerSet()
-}
-
-// failOnEmpty returns an error if the given power set is empty (i.e, has cardinality < 2).
-func failOnEmpty(inputSet mapset.Set) (mapset.Set, error) {
-	if inputSet.Cardinality() <= 1 {
-		return nil, errors.New("no input tags could be detected")
+// distinct removes all sets that equal a previous one, and those without any elements, i.e., the vectors of which all
+// representations are excluded.
+func distinct(sets []tagSet) []tagSet {
+	result := make([]tagSet, 0, len(sets))
+	for _, set := range sets {
+		if len(set) > 0 && !slices.ContainsFunc(result, set.equal) {
+			result = append(result, set)
+		}
 	}
-	return inputSet, nil
+	return result
+}
+
+// pick selects those vectors whose bit is set in the selection.
+func pick(vectors []tagSet, selection uint64) combination {
+	result := make(combination, 0, bits.OnesCount64(selection))
+	for i, vector := range vectors {
+		if selection&(1<<i) != 0 {
+			result = append(result, vector)
+		}
+	}
+	return result
 }
 
 // nonEmpty marks if a string is not empty.
@@ -157,54 +157,53 @@ func findRepository(lines []string) (repository string, err error) {
 	return
 }
 
-// removeCommon finds common denominators in the seed and removes them.
+// removeCommon removes the elements of next from all sets in the seed.
 // Empty sets are removed on the second run to be able to find equal sets in the subsequent run.
 // Fails if none of next's elements is found in any of seed's sets.
-func removeCommon(seed map[string]mapset.Set, next mapset.Set) (result map[string]mapset.Set, err error) {
-	var found = false
-	for k, v := range seed {
-		if v.Cardinality() == 0 {
-			delete(seed, k)
-		} else {
-			if v.Intersect(next).Cardinality() > 0 {
-				found = true
-			}
-			seed[k] = v.Difference(next)
+func removeCommon(seed map[string]tagSet, next tagSet) error {
+	var found bool
+	for tag, vectors := range seed {
+		if len(vectors) == 0 {
+			delete(seed, tag)
+			continue
 		}
+		remaining := vectors.difference(next)
+		if len(remaining) < len(vectors) {
+			found = true
+		}
+		seed[tag] = remaining
 	}
 	if !found {
-		return nil, fmt.Errorf("the given tag vector '%v' was not found in any remote tags", next.ToSlice())
+		return fmt.Errorf("the given tag vector '%v' was not found in any remote tags", next)
 	}
-	return seed, nil
+	return nil
 }
 
 // keyForSmallest finds the smallest set in the map and returns its key.
-func keyForSmallest(seed map[string]mapset.Set) (result string) {
+func keyForSmallest(seed map[string]tagSet) string {
 	smallestSets := make([]string, 0)
-	minVal := minVal(seed)
-	for k, v := range seed {
-		if v.Cardinality() == minVal {
-			smallestSets = append(smallestSets, k)
+	smallest := minVal(seed)
+	for tag, vectors := range seed {
+		if len(vectors) == smallest {
+			smallestSets = append(smallestSets, tag)
 		}
 	}
 	return mostSeparators(smallestSets, DockerTagSeparator)
 }
 
-// minVal finds the smallest set in the given map.
-func minVal(numbers map[string]mapset.Set) (minNumber int) {
-	minNumber = math.MaxInt8
-	for _, v := range numbers {
-		if c := v.Cardinality(); c < minNumber {
-			minNumber = c
-		}
+// minVal finds the size of the smallest set in the given map.
+func minVal(sets map[string]tagSet) int {
+	smallest := math.MaxInt
+	for _, set := range sets {
+		smallest = min(smallest, len(set))
 	}
-	return minNumber
+	return smallest
 }
 
 // mostSeparators finds the element in the given slice that contains the most separators.
 func mostSeparators(values []string, sep string) (result string) {
-	sort.Strings(values)
-	maxNumber := math.MinInt8
+	slices.Sort(values)
+	maxNumber := -1
 	for _, v := range values {
 		if c := strings.Count(v, sep); c > maxNumber {
 			maxNumber = c

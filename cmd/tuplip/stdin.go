@@ -2,8 +2,9 @@ package main
 
 import (
 	"bufio"
-	"github.com/alecthomas/kong"
 	"os"
+
+	"github.com/alecthomas/kong"
 )
 
 // stdinOption defines a command branch that contains only the stdin command.

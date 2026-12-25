@@ -1,21 +1,20 @@
 package main
 
 import (
-	"bufio"
+	"context"
 	"fmt"
-	"github.com/alecthomas/kong"
-	"github.com/gofunky/automi/collectors"
-	"github.com/gofunky/automi/stream"
-	"github.com/gofunky/tuplip/pkg/tupliplib"
-	"github.com/oleiade/reflections"
 	"os"
 	"strings"
+
+	"github.com/actions-fyi/tuplip/pkg/tupliplib"
+	"github.com/alecthomas/kong"
+	"github.com/vladimirvivien/automi"
 )
 
 // rootCmd wraps the root command as runnable.
 type rootCmd interface {
 	// Run executes the command given a tuplip source.
-	run(src *tupliplib.TuplipSource) (*stream.Stream, error)
+	run(src *tupliplib.TuplipSource) (automi.Stream[string], error)
 }
 
 // tuplipContext provides the options and the interface to the tupliplib.
@@ -68,14 +67,17 @@ type processingFlags struct {
 
 // toRoot determines the root command and passes the given tuplip source to it.
 func (t tuplipContext) toRoot(ctx *kong.Context, src *tupliplib.TuplipSource) error {
-	command := strings.SplitN(ctx.Command(), " ", 2)[0]
-	capCommand := strings.Title(command)
-	cmd, err := reflections.GetField(cli, capCommand)
-	if err != nil {
-		return err
+	command, _, _ := strings.Cut(ctx.Command(), " ")
+	cmd, ok := map[string]rootCmd{
+		"build": cli.Build,
+		"tag":   cli.Tag,
+		"push":  cli.Push,
+		"find":  cli.Find,
+	}[command]
+	if !ok {
+		return fmt.Errorf("the command '%s' takes no tag vectors", command)
 	}
-	rootCmd := cmd.(rootCmd)
-	stm, err := rootCmd.run(src)
+	stm, err := cmd.run(src)
 	if err != nil {
 		return err
 	}
@@ -83,15 +85,7 @@ func (t tuplipContext) toRoot(ctx *kong.Context, src *tupliplib.TuplipSource) er
 }
 
 // write the results from the given tuplip stream to the stdout.
-func (t tuplipContext) write(stream *stream.Stream) error {
-	lineSplit := func(input string) string {
-		return fmt.Sprintln(input)
-	}
-	stream.Map(lineSplit)
-	writer := collectors.Writer(bufio.NewWriter(os.Stdout))
-	stream.Into(writer)
-	if err := <-stream.Open(); err != nil {
-		return err
-	}
-	return nil
+func (t tuplipContext) write(stream automi.Stream[string]) error {
+	lines := stream.Map(func(tag string) string { return tag + "\n" })
+	return lines.Into(context.Background(), automi.ToWriter[string](os.Stdout))
 }

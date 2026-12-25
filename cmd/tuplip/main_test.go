@@ -1,13 +1,50 @@
 package main
 
 import (
-	"github.com/rendon/testcli"
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
 
 const WithoutRepository = "../../test/WithoutRepository.Dockerfile"
 const WithRepository = "../../test/WithRepository.Dockerfile"
+
+// runMain is the environment variable that lets the test binary run the command itself instead of the tests.
+const runMain = "TUPLIP_TEST_RUN_MAIN"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(runMain) != "" {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+// runTuplip executes tuplip with the given arguments and input.
+func runTuplip(t *testing.T, stdin string, args ...string) (stdOut string, stdErr string, err error) {
+	t.Helper()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outBuffer, errBuffer bytes.Buffer
+	cmd := exec.CommandContext(t.Context(), executable, args...)
+	cmd.Env = append(os.Environ(), runMain+"=1")
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stdout = &outBuffer
+	cmd.Stderr = &errBuffer
+	err = cmd.Run()
+	if err != nil {
+		if _, exited := errors.AsType[*exec.ExitError](err); !exited {
+			t.Fatal(err)
+		}
+	}
+	return outBuffer.String(), errBuffer.String(), err
+}
 
 func TestBuild(t *testing.T) {
 	type testBuild struct {
@@ -391,34 +428,36 @@ func TestBuild(t *testing.T) {
 				}
 				command := strings.Join(tt.args, " ")
 				t.Run(command, func(t *testing.T) {
+					t.Parallel()
 					cliArgs := append(tt.args, "--verbose", "--simulate")
-					c := testcli.Command("tuplip", cliArgs...)
-					if tt.stdin != "" {
-						c.SetStdin(strings.NewReader(tt.stdin))
-					}
-					c.Run()
-					if c.Success() == tt.wantErr {
-						t.Errorf("tuplip error = %v, wantErr %v, error message:\n%v", c.Success(), tt.wantErr, c.Error())
+					stdOut, stdErr, err := runTuplip(t, tt.stdin, cliArgs...)
+					if (err != nil) != tt.wantErr {
+						t.Errorf("tuplip error = %v, wantErr %v, stderr:\n%v", err, tt.wantErr, stdErr)
 					}
 					for key, want := range tt.stdErr {
-						if c.StderrContains(key) != want {
-							t.Fatalf("Expected %q = %v in stderr:\n%v", key, want, c.Stderr())
+						if strings.Contains(stdErr, key) != want {
+							t.Fatalf("Expected %q = %v in stderr:\n%v", key, want, stdErr)
 						}
 					}
 					for key, want := range tt.stdOut {
-						stdOut := strings.Split(c.Stdout(), "\n")
-						var found bool
-						for _, stdOutLine := range stdOut {
-							if stdOutLine == key {
-								found = true
-							}
-						}
-						if found != want {
-							t.Fatalf("Expected %q = %v in stdout:\n%v", key, want, c.Stdout())
+						if slices.Contains(strings.Split(stdOut, "\n"), key) != want {
+							t.Fatalf("Expected %q = %v in stdout:\n%v", key, want, stdOut)
 						}
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestVersion(t *testing.T) {
+	stdOut, stdErr, err := runTuplip(t, "", "version")
+	if err != nil {
+		t.Fatalf("tuplip version error = %v, stderr:\n%v", err, stdErr)
+	}
+	for _, key := range []string{"version     : ", "go version  : go", "git commit  : "} {
+		if !strings.Contains(stdOut, key) {
+			t.Errorf("Expected %q in stdout:\n%v", key, stdOut)
 		}
 	}
 }

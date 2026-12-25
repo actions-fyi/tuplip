@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+
 	"github.com/alecthomas/kong"
 )
 
@@ -31,7 +32,7 @@ The tag vectors are fetched from the cli standard input by default, either line-
 separator argument. Alternatively, in 'fromFile', a Dockerfile can be used instead of the standard input
 to parse its FROM instructions as vectors.
 
-For more information, visit the GitHub project https://github.com/gofunky/tuplip.`
+For more information, visit the GitHub project https://github.com/actions-fyi/tuplip.`
 
 // helpCmd contains the options for the help command.
 type helpCmd struct {
