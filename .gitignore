@@ -142,3 +142,7 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.gitignore.io/api/go,linux,windows,intellij+all
+
+# WiX build output
+/packaging/msi/bin/
+/packaging/msi/obj/

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The tuplip MSI. It installs tuplip.exe and the license to Program Files\tuplip
+  and appends that folder to the machine's PATH; uninstalling removes both. A
+  major upgrade replaces the installed version.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="tuplip" Manufacturer="actions-fyi" Version="$(var.ProductVersion)"
+      UpgradeCode="45AF354B-3E1E-420C-A8BB-B0B899B2FC0C" Scope="perMachine">
+    <SummaryInformation Description="Docker tag generator and checker" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of tuplip is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="tuplip" />
+    </StandardDirectory>
+
+    <Feature Id="Tuplip" Title="tuplip">
+      <Component Id="Binary" Directory="INSTALLFOLDER" Bitness="always64">
+        <File Id="tuplip.exe" Name="tuplip.exe" Source="$(var.BinariesDir)\tuplip.exe" KeyPath="yes" />
+        <Environment Id="Path" Name="PATH" Value="[INSTALLFOLDER]" Action="set" Part="last"
+            System="yes" Permanent="no" />
+      </Component>
+      <Component Id="License" Directory="INSTALLFOLDER" Bitness="always64">
+        <File Id="LICENSE.txt" Name="LICENSE.txt" Source="$(var.RepositoryDir)\LICENSE" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>
