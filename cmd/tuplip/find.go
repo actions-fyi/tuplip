@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/gofunky/automi/stream"
-	"github.com/gofunky/tuplip/pkg/tupliplib"
+	"github.com/actions-fyi/tuplip/pkg/tupliplib"
+	"github.com/vladimirvivien/automi"
 )
 
 // findCmd contains the options for the find command.
@@ -16,9 +16,9 @@ type findCmd struct {
 }
 
 // run implements main.rootCmd.run by executing the find.
-func (s findCmd) run(src *tupliplib.TuplipSource) (*stream.Stream, error) {
+func (s findCmd) run(src *tupliplib.TuplipSource) (automi.Stream[string], error) {
 	if r := s.In.Repository.Repository; r != "" {
 		src.Repository = r
 	}
-	return src.Find()
+	return src.Find(), nil
 }

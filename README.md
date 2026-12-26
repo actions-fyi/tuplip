@@ -1,15 +1,8 @@
 # tuplip
 
-[![Build Status](https://travis-ci.com/gofunky/tuplip.svg?branch=master)](https://travis-ci.com/gofunky/tuplip)
-[![GoDoc](https://godoc.org/github.com/gofunky/tuplip?status.svg)](https://godoc.org/github.com/gofunky/tuplip)
-[![Go Report Card](https://goreportcard.com/badge/github.com/gofunky/tuplip)](https://goreportcard.com/report/github.com/gofunky/tuplip)
-[![Codacy Badge](https://api.codacy.com/project/badge/Grade/b2ba6ca3e18c48c799ebdfa3962b9e81)](https://www.codacy.com/app/gofunky/tuplip?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=gofunky/tuplip&amp;utm_campaign=Badge_Grade)
-[![Renovate Status](https://badges.renovateapi.com/github/gofunky/tuplip)](https://renovatebot.com/)
-[![GitHub License](https://img.shields.io/github/license/gofunky/tuplip.svg)](https://github.com/gofunky/tuplip/blob/master/LICENSE)
-[![GitHub last commit](https://img.shields.io/github/last-commit/gofunky/tuplip.svg)](https://github.com/gofunky/tuplip/commits/master)
-[![Microbadger Version](https://images.microbadger.com/badges/version/gofunky/tuplip.svg)](https://microbadger.com/images/gofunky/tuplip "Docker Version")
-[![Microbadger Layers](https://images.microbadger.com/badges/image/gofunky/tuplip.svg)](https://microbadger.com/images/gofunky/tuplip "Docker Layers")
-[![Docker Pulls](https://img.shields.io/docker/pulls/gofunky/tuplip.svg)](https://hub.docker.com/r/gofunky/tuplip)
+[![Test](https://github.com/actions-fyi/tuplip/actions/workflows/go.yml/badge.svg)](https://github.com/actions-fyi/tuplip/actions/workflows/go.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/actions-fyi/tuplip.svg)](https://pkg.go.dev/github.com/actions-fyi/tuplip)
+[![GitHub License](https://img.shields.io/github/license/actions-fyi/tuplip.svg)](https://github.com/actions-fyi/tuplip/blob/main/LICENSE)
 
 tuplip generates and checks Docker tags in a transparent and convention-forming way
 
@@ -77,22 +70,24 @@ to parse its FROM instructions as vectors.
 
 ## Installation
 
-### Install the binary
+### Get the binary
+
+Download it from the [releases](https://github.com/actions-fyi/tuplip/releases), or build it with Go 1.27 or later:
 
 ```bash
-go install github.com/gofunky/tuplip/cmd/tuplip@main
+go install github.com/actions-fyi/tuplip/cmd/tuplip@latest
 ```
 
 ### Get the library
 
 ```bash
-go get -u github.com/gofunky/tuplip
+go get github.com/actions-fyi/tuplip
 ```
 
 ### Using Docker
 
 ```bash
-docker pull gofunky/tuplip
+docker pull ghcr.io/actions-fyi/tuplip/tuplip
 ```
 
 ## Using tuplip
@@ -105,14 +100,35 @@ echo "dep _:1.0.0" | tuplip build from stdin
 
 ### Using the library
 
+The library returns typed [automi](https://github.com/vladimirvivien/automi) streams, which run once they are consumed.
+
 ```golang
-import "github.com/gofunky/tuplip/pkg/tupliplib"
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/actions-fyi/tuplip/pkg/tupliplib"
+)
+
+func main() {
+	tuplip := tupliplib.Tuplip{AddLatest: true}
+	stream := tuplip.FromSlice([]string{"_:1.0.0", "alpine:3.8"}).Build(false)
+	for tag, err := range stream.All(context.Background()) {
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(tag)
+	}
+}
 ```
 
 ### Using Docker
 
 ```bash
-docker run --rm -i gofunky/tuplip build from tag _:1.0
+docker run --rm -i ghcr.io/actions-fyi/tuplip/tuplip build from tag _:1.0
 ```
 
 #### Printed Tags
@@ -577,6 +593,7 @@ tuplip push image to gofunky/ignore from foo goo -s --verbose
 
 ```bash
 {"level":"info","message":"queueing read from slice"}
+{"level":"info","message":"straight channel enabled"}
 {"level":"info","message":"queueing tagging","source tag":"image"}
 {"level":"info","message":"execute","args":"docker"}
 {"level":"info","message":"queueing push"}
@@ -584,11 +601,10 @@ tuplip push image to gofunky/ignore from foo goo -s --verbose
 {"level":"info","message":"execute","args":"docker tag image gofunky/ignore:foo"}
 {"level":"info","message":"tagged","tag":"gofunky/ignore:foo"}
 {"level":"info","message":"fetching tags for remote repository","repository":"gofunky/ignore"}
-{"level":"info","message":"execute","args":"docker tag image gofunky/ignore:goo"}
-{"level":"info","message":"tagged","tag":"gofunky/ignore:goo"}
 {"level":"info","message":"execute","args":"docker push gofunky/ignore:foo"}
 {"level":"info","message":"pushed","tag":"gofunky/ignore:foo"}
-{"level":"info","message":"fetching tags for remote repository","repository":"gofunky/ignore"}
+{"level":"info","message":"execute","args":"docker tag image gofunky/ignore:goo"}
+{"level":"info","message":"tagged","tag":"gofunky/ignore:goo"}
 {"level":"info","message":"execute","args":"docker push gofunky/ignore:goo"}
 {"level":"info","message":"pushed","tag":"gofunky/ignore:goo"}
 ```

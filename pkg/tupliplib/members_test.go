@@ -1,12 +1,12 @@
 package tupliplib
 
 import (
+	"slices"
+	"strconv"
 	"testing"
 
-	"github.com/gofunky/pyraset/v2"
-	"github.com/google/go-cmp/cmp"
-
 	"github.com/blang/semver/v4"
+	"github.com/google/go-cmp/cmp"
 )
 
 func TestTuplip_buildTag(t *testing.T) {
@@ -16,11 +16,10 @@ func TestTuplip_buildTag(t *testing.T) {
 		versionDigits []uint64
 	}
 	tests := []struct {
-		name    string
-		t       Tuplip
-		args    args
-		want    string
-		wantErr bool
+		name string
+		t    Tuplip
+		args args
+		want string
 	}{
 		{
 			name: "With Base And 3 Digits",
@@ -76,11 +75,7 @@ func TestTuplip_buildTag(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.t.buildTag(tt.args.withBase, tt.args.alias, tt.args.versionDigits...)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Tuplip.buildTag() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
+			got := tt.t.buildTag(tt.args.withBase, tt.args.alias, tt.args.versionDigits...)
 			if got != tt.want {
 				t.Errorf("Tuplip.buildTag() = %v, want %v", got, tt.want)
 			}
@@ -100,7 +95,6 @@ func TestTuplip_parseVersions(t *testing.T) {
 		t          Tuplip
 		args       args
 		wantResult []string
-		wantErr    bool
 	}{
 		{
 			name: "Minor With Base",
@@ -152,14 +146,10 @@ func TestTuplip_parseVersions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotResult, err := tt.t.buildVersionSet(tt.args.withBase, tt.args.alias, tt.args.versionArity, tt.args.version)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Tuplip.buildVersionSet() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			wantSet := mapset.NewSet()
+			gotResult := tt.t.buildVersionSet(tt.args.withBase, tt.args.alias, tt.args.versionArity, tt.args.version)
+			wantSet := newTagSet()
 			for _, e := range tt.wantResult {
-				wantSet.Add(e)
+				wantSet.add(e)
 			}
 			if !cmp.Equal(gotResult, wantSet) {
 				t.Errorf("Tuplip.buildVersionSet() = %v, want %v", gotResult, wantSet)
@@ -248,15 +238,15 @@ func TestTuplip_splitVersion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &TuplipSource{tuplip: &tt.t}
-			gotResult, err := s.tuplip.splitVersion(tt.args.requireSemver)(tt.args.inputTag)
+			gotResult, err := s.tuplip.splitVersion(tt.args.requireSemver)(t.Context(), tt.args.inputTag)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Tuplip.splitVersion() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if err == nil {
-				wantSet := mapset.NewSet()
+				wantSet := newTagSet()
 				for _, e := range tt.wantResult {
-					wantSet.Add(e)
+					wantSet.add(e)
 				}
 				if !cmp.Equal(gotResult, wantSet) {
 					t.Errorf("Tuplip.splitVersion() = %v, want %v", gotResult, wantSet)
@@ -300,7 +290,7 @@ func TestTuplip_splitBySeparator(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if gotResult := tt.t.splitBySeparator(tt.args.sep)(tt.args.input); !cmp.Equal(gotResult, tt.wantResult) {
+			if gotResult := slices.Collect(tt.t.splitBySeparator(tt.args.sep)(tt.args.input)); !cmp.Equal(gotResult, tt.wantResult) {
 				t.Errorf("Tuplip.splitBySeparator() = %v, want %v", gotResult, tt.wantResult)
 			}
 		})
@@ -309,57 +299,126 @@ func TestTuplip_splitBySeparator(t *testing.T) {
 
 func TestTuplip_join(t *testing.T) {
 	type args struct {
-		inputSet mapset.Set
+		vectors combination
 	}
 	tests := []struct {
 		name       string
 		t          Tuplip
 		args       args
-		wantResult mapset.Set
+		wantResult []string
 	}{
 		{
 			name:       "Empty Set",
-			args:       args{mapset.NewSet()},
-			wantResult: mapset.NewSet(),
+			args:       args{combination{}},
+			wantResult: nil,
 		},
 		{
 			name:       "Unary Set",
-			args:       args{mapset.NewSet(mapset.NewSet("alias"))},
-			wantResult: mapset.NewSet("alias"),
+			args:       args{combination{newTagSet("alias")}},
+			wantResult: []string{"alias"},
 		},
 		{
 			name:       "Binary Set",
-			args:       args{mapset.NewSet(mapset.NewSet("alias"), mapset.NewSet("foo"))},
-			wantResult: mapset.NewSet("alias-foo"),
+			args:       args{combination{newTagSet("alias"), newTagSet("foo")}},
+			wantResult: []string{"alias-foo"},
 		},
 		{
 			name:       "Cartesian Product Check",
-			args:       args{mapset.NewSet(mapset.NewSet("alias", "alias2"), mapset.NewSet("foo", "boo"))},
-			wantResult: mapset.NewSet("alias-foo", "alias-boo", "alias2-foo", "alias2-boo"),
+			args:       args{combination{newTagSet("alias", "alias2"), newTagSet("foo", "boo")}},
+			wantResult: []string{"alias-boo", "alias-foo", "alias2-boo", "alias2-foo"},
 		},
 		{
 			name:       "Cartesian Product Check With Base Version",
-			args:       args{mapset.NewSet(mapset.NewSet("1.0", "1.0.0"), mapset.NewSet("foo", "boo"))},
-			wantResult: mapset.NewSet("1.0-foo", "1.0-boo", "1.0.0-foo", "1.0.0-boo"),
+			args:       args{combination{newTagSet("1.0", "1.0.0"), newTagSet("foo", "boo")}},
+			wantResult: []string{"1.0-boo", "1.0-foo", "1.0.0-boo", "1.0.0-foo"},
 		},
 		{
 			name:       "Tertiary Set",
-			args:       args{mapset.NewSet(mapset.NewSet("alias"), mapset.NewSet("foo"), mapset.NewSet("boo"))},
-			wantResult: mapset.NewSet("alias-boo-foo"),
+			args:       args{combination{newTagSet("alias"), newTagSet("foo"), newTagSet("boo")}},
+			wantResult: []string{"alias-boo-foo"},
+		},
+		{
+			name:       "Unversioned Vector With Longer Sibling",
+			args:       args{combination{newTagSet("node"), newTagSet("nodejs", "nodejs1")}},
+			wantResult: []string{"nodejs-node", "nodejs1-node"},
+		},
+		{
+			name:       "Versioned Vector With Longer Sibling",
+			args:       args{combination{newTagSet("node", "node1"), newTagSet("nodejs")}},
+			wantResult: []string{"node-nodejs", "node1-nodejs"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if gotResult := tt.t.join(tt.args.inputSet); !cmp.Equal(gotResult, tt.wantResult) {
+			if gotResult := slices.Collect(tt.t.join(tt.args.vectors)); !cmp.Equal(gotResult, tt.wantResult) {
 				t.Errorf("Tuplip.join() = %v, want %v", gotResult, tt.wantResult)
 			}
 		})
 	}
 }
 
+func TestTuplip_combinations(t *testing.T) {
+	alias, foo, latest := newTagSet("alias"), newTagSet("foo"), newTagSet(DockerLatestTag)
+	tests := []struct {
+		name    string
+		t       Tuplip
+		vectors []tagSet
+		want    []combination
+		wantErr bool
+	}{
+		{name: "Empty", wantErr: true},
+		{name: "Empty With Latest Addition", t: Tuplip{AddLatest: true}, want: []combination{{latest}}},
+		{name: "Excluded Vector", vectors: []tagSet{newTagSet(), alias}, want: []combination{{alias}}},
+		{name: "Unary", vectors: []tagSet{alias}, want: []combination{{alias}}},
+		{name: "Duplicates", vectors: []tagSet{alias, newTagSet("alias")}, want: []combination{{alias}}},
+		{name: "Binary", vectors: []tagSet{alias, foo}, want: []combination{{alias}, {foo}, {alias, foo}}},
+		{
+			name:    "Exclusive Latest",
+			t:       Tuplip{ExclusiveLatest: true},
+			vectors: []tagSet{latest, foo},
+			want:    []combination{{latest}},
+		},
+		{
+			name:    "Latest Addition Without Duplicates",
+			t:       Tuplip{AddLatest: true},
+			vectors: []tagSet{latest},
+			want:    []combination{{latest}},
+		},
+		{name: "Too Many", vectors: numberedVectors(maxVectors + 1), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []combination
+			var gotErr error
+			for vectors, err := range tt.t.combinations(t.Context(), tt.vectors) {
+				if err != nil {
+					gotErr = err
+					break
+				}
+				got = append(got, vectors)
+			}
+			if (gotErr != nil) != tt.wantErr {
+				t.Fatalf("Tuplip.combinations() error = %v, wantErr %v", gotErr, tt.wantErr)
+			}
+			if !cmp.Equal(got, tt.want) {
+				t.Errorf("Tuplip.combinations() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// numberedVectors creates the given number of distinct vectors.
+func numberedVectors(count int) []tagSet {
+	vectors := make([]tagSet, count)
+	for i := range vectors {
+		vectors[i] = newTagSet(strconv.Itoa(i))
+	}
+	return vectors
+}
+
 func TestTuplip_withFilter(t *testing.T) {
 	type args struct {
-		inputSet mapset.Set
+		vectors combination
 	}
 	tests := []struct {
 		name string
@@ -372,7 +431,7 @@ func TestTuplip_withFilter(t *testing.T) {
 			t: Tuplip{
 				Filter: []string{"test"},
 			},
-			args: args{mapset.NewSet()},
+			args: args{combination{}},
 			want: false,
 		},
 		{
@@ -380,7 +439,7 @@ func TestTuplip_withFilter(t *testing.T) {
 			t: Tuplip{
 				Filter: []string{"test"},
 			},
-			args: args{mapset.NewSet(mapset.NewSet("input"))},
+			args: args{combination{newTagSet("input")}},
 			want: false,
 		},
 		{
@@ -388,7 +447,7 @@ func TestTuplip_withFilter(t *testing.T) {
 			t: Tuplip{
 				Filter: []string{"input"},
 			},
-			args: args{mapset.NewSet(mapset.NewSet("input"))},
+			args: args{combination{newTagSet("input")}},
 			want: true,
 		},
 		{
@@ -396,10 +455,10 @@ func TestTuplip_withFilter(t *testing.T) {
 			t: Tuplip{
 				Filter: []string{"test"},
 			},
-			args: args{mapset.NewSet(
-				mapset.NewSet("one"),
-				mapset.NewSet("two"),
-			)},
+			args: args{combination{
+				newTagSet("one"),
+				newTagSet("two"),
+			}},
 			want: false,
 		},
 		{
@@ -407,16 +466,16 @@ func TestTuplip_withFilter(t *testing.T) {
 			t: Tuplip{
 				Filter: []string{"one"},
 			},
-			args: args{mapset.NewSet(
-				mapset.NewSet("one"),
-				mapset.NewSet("two"),
-			)},
+			args: args{combination{
+				newTagSet("one"),
+				newTagSet("two"),
+			}},
 			want: true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.t.withFilter(tt.args.inputSet); got != tt.want {
+			if got := tt.t.withFilter(tt.args.vectors); got != tt.want {
 				t.Errorf("Tuplip.withFilter() = %v, want %v", got, tt.want)
 			}
 		})
