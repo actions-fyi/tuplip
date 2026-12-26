@@ -83,7 +83,7 @@ sudo apt update && sudo apt install tuplip
 
 On Windows, run the `.msi` from the [releases](https://github.com/actions-fyi/tuplip/releases), which also adds tuplip to the `PATH`.
 
-The [releases](https://github.com/actions-fyi/tuplip/releases) also hold archives for every platform. Or build it with Go 1.27 or later:
+The [releases](https://github.com/actions-fyi/tuplip/releases) also hold archives for Linux, Windows and Macs with Apple silicon. On other platforms, build it with Go 1.27 or later:
 
 ```bash
 go install github.com/actions-fyi/tuplip/cmd/tuplip@latest
