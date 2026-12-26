@@ -1,9 +1,9 @@
 package tupliplib
 
 import (
-	"github.com/gofunky/pyraset/v2"
-	"github.com/google/go-cmp/cmp"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 func TestTuplip_nonEmpty(t *testing.T) {
@@ -35,243 +35,89 @@ func TestTuplip_nonEmpty(t *testing.T) {
 	}
 }
 
-func TestTuplip_packInSet(t *testing.T) {
-	type args struct {
-		subSet mapset.Set
-	}
-	tests := []struct {
-		name       string
-		args       args
-		wantResult mapset.Set
-	}{
-		{
-			name:       "Empty Set",
-			args:       args{mapset.NewSet()},
-			wantResult: mapset.NewSet(mapset.NewSet()),
-		},
-		{
-			name:       "Unary Set",
-			args:       args{mapset.NewSet("foo")},
-			wantResult: mapset.NewSet(mapset.NewSet("foo")),
-		},
-		{
-			name:       "Tuple Set",
-			args:       args{mapset.NewSet("foo", "boo")},
-			wantResult: mapset.NewSet(mapset.NewSet("foo", "boo")),
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotResult := packInSet(tt.args.subSet); !cmp.Equal(gotResult.ToSlice(),
-				tt.wantResult.ToSlice()) {
-				t.Errorf("Tuplip.packInSet() = %v, want %v", gotResult, tt.wantResult)
-			}
-		})
-	}
-}
-
-func TestTuplip_mergeSets(t *testing.T) {
-	type args struct {
-		left  mapset.Set
-		right mapset.Set
-	}
-	tests := []struct {
-		name       string
-		args       args
-		wantResult mapset.Set
-	}{
-		{
-			name:       "Merge Empty Sets",
-			args:       args{mapset.NewSet(), mapset.NewSet()},
-			wantResult: mapset.NewSet(),
-		},
-		{
-			name:       "Merge Empty Set With Nonempty Set",
-			args:       args{mapset.NewSet(), mapset.NewSet("foo")},
-			wantResult: mapset.NewSet("foo"),
-		},
-		{
-			name:       "Merge Two Nonempty Sets",
-			args:       args{mapset.NewSet("foo", "boo"), mapset.NewSet("hoo")},
-			wantResult: mapset.NewSet("foo", "boo", "hoo"),
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotResult := mergeSets(tt.args.left, tt.args.right); !cmp.Equal(gotResult, tt.wantResult) {
-				t.Errorf("Tuplip.mergeSets() = %v, want %v", gotResult, tt.wantResult)
-			}
-		})
-	}
-}
-
-func TestTuplip_power(t *testing.T) {
-	type args struct {
-		inputSet mapset.Set
-	}
-	tests := []struct {
-		name string
-		args args
-		want []mapset.Set
-	}{
-		{
-			name: "Empty Set",
-			args: args{mapset.NewSet()},
-			want: []mapset.Set{
-				mapset.NewSet(),
-			},
-		},
-		{
-			name: "Unary Set",
-			args: args{mapset.NewSet("alias")},
-			want: []mapset.Set{
-				mapset.NewSet(),
-				mapset.NewSet("alias"),
-			},
-		},
-		{
-			name: "Binary Set",
-			args: args{mapset.NewSet("alias", "foo")},
-			want: []mapset.Set{
-				mapset.NewSet(),
-				mapset.NewSet("alias"),
-				mapset.NewSet("foo"),
-				mapset.NewSet("alias", "foo"),
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := power(tt.args.inputSet).ToSlice()
-			for _, tagSet := range tt.want {
-				var found bool
-				for _, val := range got {
-					if tagSet.Equal(val.(mapset.Set)) {
-						found = true
-					}
-				}
-				if !found {
-					t.Errorf("Tuplip.power() = %v, want %v, missing %v", got, tt.want, tagSet)
-				}
-			}
-		})
-	}
-}
-
-func TestTuplip_failOnEmpty(t *testing.T) {
-	nonemptySet := mapset.NewSet(mapset.NewSet(), mapset.NewSet("alias"))
-	type args struct {
-		inputSet mapset.Set
-	}
-	tests := []struct {
-		name    string
-		args    args
-		want    mapset.Set
-		wantErr bool
-	}{
-		{
-			name:    "Empty Set",
-			args:    args{mapset.NewSet()},
-			wantErr: true,
-		},
-		{
-			name:    "Empty Power Set",
-			args:    args{mapset.NewSet(mapset.NewSet())},
-			wantErr: true,
-		},
-		{
-			name: "Nonempty Power Set",
-			args: args{nonemptySet},
-			want: nonemptySet,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := failOnEmpty(tt.args.inputSet)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Tuplip.failOnEmpty() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			if !cmp.Equal(got, tt.want) {
-				t.Errorf("Tuplip.failOnEmpty() = %v, want %v", got, tt.want)
-			}
-		})
+func Test_distinct(t *testing.T) {
+	foo, boo := newTagSet("foo", "foo1"), newTagSet("boo")
+	got := distinct([]tagSet{foo, boo, newTagSet("foo1", "foo"), newTagSet(), newTagSet("foo")})
+	want := []tagSet{foo, boo, newTagSet("foo")}
+	if !cmp.Equal(got, want) {
+		t.Errorf("distinct() = %v, want %v", got, want)
 	}
 }
 
 func Test_removeCommon(t *testing.T) {
 	type args struct {
-		seed map[string]mapset.Set
-		next mapset.Set
+		seed map[string]tagSet
+		next tagSet
 	}
 	tests := []struct {
 		name    string
 		args    args
-		want    map[string]mapset.Set
+		want    map[string]tagSet
 		wantErr bool
 	}{
 		{
 			name: "Unary seed",
 			args: args{
-				seed: map[string]mapset.Set{
-					"tag": mapset.NewSet("tag"),
+				seed: map[string]tagSet{
+					"tag": newTagSet("tag"),
 				},
-				next: mapset.NewSet("tag"),
+				next: newTagSet("tag"),
 			},
-			want: map[string]mapset.Set{
-				"tag": mapset.NewSet(),
+			want: map[string]tagSet{
+				"tag": newTagSet(),
 			},
 		},
 		{
 			name: "No matching set elements",
 			args: args{
-				seed: map[string]mapset.Set{
-					"tag": mapset.NewSet("tag"),
+				seed: map[string]tagSet{
+					"tag": newTagSet("tag"),
 				},
-				next: mapset.NewSet("unknown"),
+				next: newTagSet("unknown"),
 			},
 			wantErr: true,
 		},
 		{
 			name: "Binary seed",
 			args: args{
-				seed: map[string]mapset.Set{
-					"tag":        mapset.NewSet("tag"),
-					"second-tag": mapset.NewSet("tag", "second"),
+				seed: map[string]tagSet{
+					"tag":        newTagSet("tag"),
+					"second-tag": newTagSet("tag", "second"),
 				},
-				next: mapset.NewSet("tag"),
+				next: newTagSet("tag"),
 			},
-			want: map[string]mapset.Set{
-				"tag":        mapset.NewSet(),
-				"second-tag": mapset.NewSet("second"),
+			want: map[string]tagSet{
+				"tag":        newTagSet(),
+				"second-tag": newTagSet("second"),
 			},
 		},
 		{
 			name: "Complex seed",
 			args: args{
-				seed: map[string]mapset.Set{
-					"empty":              mapset.NewSet(),
-					"tag":                mapset.NewSet("tag"),
-					"second-tag":         mapset.NewSet("tag", "second"),
-					"1.2.3-alias-tag1.2": mapset.NewSet("tag1.2", "alias", "1.2.3"),
+				seed: map[string]tagSet{
+					"empty":              newTagSet(),
+					"tag":                newTagSet("tag"),
+					"second-tag":         newTagSet("tag", "second"),
+					"1.2.3-alias-tag1.2": newTagSet("tag1.2", "alias", "1.2.3"),
 				},
-				next: mapset.NewSet("tag", "tag1", "tag1.2", "tag1.2.3"),
+				next: newTagSet("tag", "tag1", "tag1.2", "tag1.2.3"),
 			},
-			want: map[string]mapset.Set{
-				"tag":                mapset.NewSet(),
-				"second-tag":         mapset.NewSet("second"),
-				"1.2.3-alias-tag1.2": mapset.NewSet("alias", "1.2.3"),
+			want: map[string]tagSet{
+				"tag":                newTagSet(),
+				"second-tag":         newTagSet("second"),
+				"1.2.3-alias-tag1.2": newTagSet("alias", "1.2.3"),
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := removeCommon(tt.args.seed, tt.args.next)
+			got := tt.args.seed
+			err := removeCommon(got, tt.args.next)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("Tuplip.failOnEmpty() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("removeCommon() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
-			if !cmp.Equal(got, tt.want) {
+			if !tt.wantErr && !cmp.Equal(got, tt.want) {
 				t.Errorf("removeCommon() = %v, want %v", got, tt.want)
 			}
 		})
@@ -280,7 +126,7 @@ func Test_removeCommon(t *testing.T) {
 
 func Test_keyForSmallest(t *testing.T) {
 	type args struct {
-		seed map[string]mapset.Set
+		seed map[string]tagSet
 	}
 	tests := []struct {
 		name       string
@@ -289,38 +135,38 @@ func Test_keyForSmallest(t *testing.T) {
 	}{
 		{
 			name: "Empty Input",
-			args: args{seed: map[string]mapset.Set{}},
+			args: args{seed: map[string]tagSet{}},
 		},
 		{
 			name: "Unary Input",
-			args: args{seed: map[string]mapset.Set{
-				"tag": mapset.NewSet(),
+			args: args{seed: map[string]tagSet{
+				"tag": newTagSet(),
 			}},
 			wantResult: "tag",
 		},
 		{
 			name: "Binary Input",
-			args: args{seed: map[string]mapset.Set{
-				"tag":        mapset.NewSet(),
-				"second-tag": mapset.NewSet("second"),
+			args: args{seed: map[string]tagSet{
+				"tag":        newTagSet(),
+				"second-tag": newTagSet("second"),
 			}},
 			wantResult: "tag",
 		},
 		{
 			name: "Complex Input",
-			args: args{seed: map[string]mapset.Set{
-				"tag":                mapset.NewSet(),
-				"second-tag":         mapset.NewSet("second"),
-				"1.2.3-alias-tag1.2": mapset.NewSet("alias", "1.2.3"),
+			args: args{seed: map[string]tagSet{
+				"tag":                newTagSet(),
+				"second-tag":         newTagSet("second"),
+				"1.2.3-alias-tag1.2": newTagSet("alias", "1.2.3"),
 			}},
 			wantResult: "tag",
 		},
 		{
 			name: "Duplicates Input",
-			args: args{seed: map[string]mapset.Set{
-				"first-tag":          mapset.NewSet(),
-				"second-tag":         mapset.NewSet("second"),
-				"1.2.3-alias-tag1.2": mapset.NewSet(),
+			args: args{seed: map[string]tagSet{
+				"first-tag":          newTagSet(),
+				"second-tag":         newTagSet("second"),
+				"1.2.3-alias-tag1.2": newTagSet(),
 			}},
 			wantResult: "1.2.3-alias-tag1.2",
 		},
@@ -336,7 +182,7 @@ func Test_keyForSmallest(t *testing.T) {
 
 func Test_minVal(t *testing.T) {
 	type args struct {
-		numbers map[string]mapset.Set
+		numbers map[string]tagSet
 	}
 	tests := []struct {
 		name          string
@@ -345,10 +191,10 @@ func Test_minVal(t *testing.T) {
 	}{
 		{
 			name: "Sample Input With Duplicates",
-			args: args{numbers: map[string]mapset.Set{
-				"foo":   mapset.NewSet("a", "b"),
-				"boo":   mapset.NewSet("c", "d"),
-				"other": mapset.NewSet("a", "b", "c"),
+			args: args{numbers: map[string]tagSet{
+				"foo":   newTagSet("a", "b"),
+				"boo":   newTagSet("c", "d"),
+				"other": newTagSet("a", "b", "c"),
 			}},
 			wantMinNumber: 2,
 		},

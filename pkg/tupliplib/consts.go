@@ -4,9 +4,6 @@ const (
 	// Space depicts a simple space character.
 	Space = " "
 
-	// DockerRegistry is the Docker Hub registry URL.
-	DockerRegistry = "https://registry-1.docker.io/"
-
 	// VersionSeparator is the separator that separates the alias form the semantic version.
 	VersionSeparator = ":"
 

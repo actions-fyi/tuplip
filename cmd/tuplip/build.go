@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/gofunky/automi/stream"
-	"github.com/gofunky/tuplip/pkg/tupliplib"
+	"github.com/actions-fyi/tuplip/pkg/tupliplib"
+	"github.com/vladimirvivien/automi"
 )
 
 // buildCmd contains the options for the build command.
@@ -18,7 +18,7 @@ type buildCmd struct {
 }
 
 // run implements main.rootCmd.run by executing the build.
-func (s buildCmd) run(src *tupliplib.TuplipSource) (*stream.Stream, error) {
+func (s buildCmd) run(src *tupliplib.TuplipSource) (automi.Stream[string], error) {
 	if r := s.To.Repository.Repository; r != "" {
 		src.Repository = r
 	}

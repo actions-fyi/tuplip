@@ -1,16 +1,61 @@
 package tupliplib
 
 import (
-	"bufio"
-	"github.com/gofunky/pyraset/v2"
+	"context"
+	"net/http/httptest"
 	"os"
-	"path/filepath"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
-	"time"
+	"testing/iotest"
 
-	"github.com/gofunky/automi/collectors"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/vladimirvivien/automi"
 )
+
+// collect runs the stream and returns its tags in alphabetical order without duplicates.
+func collect(t *testing.T, stream automi.Stream[string]) ([]string, error) {
+	t.Helper()
+	tags, err := stream.Collect(t.Context())
+	return newTagSet(tags...).sorted(), err
+}
+
+// checkTags fails the test if the result doesn't have the wanted tags, in any order, or the wanted error.
+func checkTags(t *testing.T, got []string, err error, want []string, wantErr bool) {
+	t.Helper()
+	if (err != nil) != wantErr {
+		t.Fatalf("error = %v, wantErr %v", err, wantErr)
+	}
+	if wantErr {
+		return
+	}
+	if diff := cmp.Diff(newTagSet(want...).sorted(), got); diff != "" {
+		t.Errorf("unexpected tags (-want +got):\n%s", diff)
+	}
+}
+
+// remoteRepository creates a repository with the given tags in a local registry and returns its name.
+func remoteRepository(t *testing.T, repository string, tags ...string) string {
+	t.Helper()
+	server := httptest.NewServer(registry.New())
+	t.Cleanup(server.Close)
+	repository = strings.TrimPrefix(server.URL, "http://") + RepositorySeparator + repository
+	for _, tag := range tags {
+		ref, err := name.NewTag(repository + VersionSeparator + tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := remote.Write(ref, empty.Image, remote.WithContext(t.Context())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repository
+}
 
 func TestTuplipStream(t *testing.T) {
 	type args struct {
@@ -161,227 +206,107 @@ func TestTuplipStream(t *testing.T) {
 		t.Run(tt.name+"_BuildFromReader", func(t *testing.T) {
 			tt.t.Simulate = true
 			src := strings.NewReader(strings.Join(tt.buildArgs.input, " "))
-			buildSource := tt.t.FromReader(src, tt.buildArgs.sep)
-			buildStream := buildSource.Build(tt.buildArgs.requireSemver)
-			buildCollector := collectors.Slice()
-			buildStream.Into(buildCollector)
-			select {
-			case gotErr := <-buildStream.Open():
-				if (gotErr != nil) != tt.wantErr {
-					t.Errorf("Tuplip.Build() error = %v, wantErr %v", gotErr, tt.wantErr)
-					return
-				}
-			case <-time.After(500 * time.Millisecond):
-				t.Fatal("Waited too long ...")
-			}
-			gotOutput := mapset.NewSet(buildCollector.Get()...)
-			wantSet := mapset.NewSet()
-			for _, w := range tt.want {
-				wantSet.Add(w)
-			}
-			if !gotOutput.Equal(wantSet) {
-				t.Errorf("Tuplip.Build() = %v, want %v, difference %v",
-					gotOutput, wantSet, gotOutput.Difference(wantSet))
-			}
+			got, err := collect(t, tt.t.FromReader(src, tt.buildArgs.sep).Build(tt.buildArgs.requireSemver))
+			checkTags(t, got, err, tt.want, tt.wantErr)
 		})
-	}
-	for _, tt := range tests {
 		t.Run(tt.name+"_PushFromSlice", func(t *testing.T) {
-			var args = tt.buildArgs
+			args := tt.buildArgs
 			if tt.pushArgs != nil {
 				args = tt.pushArgs
 			}
 			tt.t.Simulate = true
-			tagSource := tt.t.FromSlice(args.input)
-			var tagStream = tagSource.Build(args.requireSemver)
-			tagStream, tagErr := tagSource.Tag("source")
-			tagStream, pushErr := tagSource.Push()
-			tagCollector := collectors.Slice()
-			tagStream.Into(tagCollector)
-			select {
-			case gotErr := <-tagStream.Open():
-				if (gotErr != nil || tagErr != nil || pushErr != nil) != tt.wantErr {
-					t.Errorf("Tuplip.Push() error = %v, wantErr %v", gotErr, tt.wantErr)
-					return
-				}
-			case <-time.After(1000 * time.Millisecond):
-				t.Fatal("Waited too long ...")
-			}
-			gotTagOutput := mapset.NewSet(tagCollector.Get()...)
-			wantTagOutput := mapset.NewSet()
-			for _, w := range tt.want {
-				wantTagOutput.Add(w)
-			}
-			if !gotTagOutput.Equal(wantTagOutput) {
-				t.Errorf("Tuplip.Push() = %v, want %v, difference %v",
-					gotTagOutput, wantTagOutput, gotTagOutput.Difference(wantTagOutput))
-			}
+			source := tt.t.FromSlice(args.input)
+			source.Build(args.requireSemver)
+			got, err := tagAndPush(t, source)
+			checkTags(t, got, err, tt.want, tt.wantErr)
 		})
+	}
+}
+
+// tagAndPush adds the tag and the push stages to the source and runs it.
+func tagAndPush(t *testing.T, source *TuplipSource) ([]string, error) {
+	t.Helper()
+	if _, err := source.Tag("source"); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := source.Push()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return collect(t, stream)
+}
+
+func TestTuplipStream_FromReaderFailure(t *testing.T) {
+	src := iotest.ErrReader(os.ErrClosed)
+	if _, err := collect(t, new(Tuplip).FromReader(src, "").Build(false)); err == nil {
+		t.Error("Tuplip.Build() ignores the error of its reader")
 	}
 }
 
 func TestTuplipStream_FindFromReader(t *testing.T) {
-	type args struct {
-		input []string
-	}
+	repository := remoteRepository(t, "gofunky/git",
+		"latest", "envload", "alpine3.8", "alpine3.8-envload", "2.18.0-alpine3.8-envload")
 	tests := []struct {
-		name    string
-		s       TuplipSource
-		args    args
-		want    string
-		wantErr bool
+		name       string
+		repository string
+		input      []string
+		want       []string
+		wantErr    bool
 	}{
+		{name: "Empty Repository", input: []string{""}, wantErr: true},
+		{name: "Input No Match", repository: repository, input: []string{"unknown"}, wantErr: true},
+		{name: "Simple Unary Tag", repository: repository, input: []string{"envload"}, want: []string{"envload"}},
 		{
-			name:    "Empty Repository",
-			args:    args{[]string{""}},
-			wantErr: true,
+			name:       "Simple Binary Tag",
+			repository: repository,
+			input:      []string{"envload", "alpine:3.8"},
+			want:       []string{"alpine3.8-envload"},
 		},
 		{
-			name:    "Input No Match",
-			s:       TuplipSource{Repository: "gofunky/git"},
-			args:    args{[]string{"unknown"}},
-			wantErr: true,
-		},
-		{
-			name: "Simple Unary Tag",
-			s:    TuplipSource{Repository: "gofunky/git"},
-			args: args{[]string{"envload"}},
-			want: "envload",
-		},
-		{
-			name: "Simple Binary Tag",
-			s:    TuplipSource{Repository: "gofunky/git"},
-			args: args{[]string{"envload", "alpine:3.8"}},
-			want: "alpine3.8-envload",
+			name:       "Root Version",
+			repository: repository,
+			input:      []string{"envload", "alpine:3.8", "_:2.18.0"},
+			want:       []string{"2.18.0-alpine3.8-envload"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src := strings.NewReader(strings.Join(tt.args.input, " "))
-			tuplipSrc := new(Tuplip).FromReader(src, " ")
-			tuplipSrc.Repository = tt.s.Repository
-			tStream, srcErr := tuplipSrc.Find()
-			collector := collectors.Slice()
-			var gotErr error
-			if tStream != nil {
-				tStream.Into(collector)
-				select {
-				case gotErr = <-tStream.Open():
-
-				case <-time.After(500 * time.Millisecond):
-					t.Fatal("Waited too long ...")
-					return
-				}
-			}
-			if (gotErr != nil || srcErr != nil) != tt.wantErr {
-				t.Errorf("Tuplip.Open() error = %v, wantErr %v", gotErr, tt.wantErr)
-				return
-			}
-			gotOutput := mapset.NewSet(collector.Get()...)
-			wantSet := mapset.NewSet(tt.want)
-			if !tt.wantErr && !gotOutput.Equal(wantSet) {
-				t.Errorf("Tuplip.Open() = %v, want %v, difference %v",
-					gotOutput, wantSet, gotOutput.Difference(wantSet))
-			}
+			source := new(Tuplip).FromReader(strings.NewReader(strings.Join(tt.input, " ")), " ")
+			source.Repository = tt.repository
+			got, err := collect(t, source.Find())
+			checkTags(t, got, err, tt.want, tt.wantErr)
 		})
 	}
 }
 
-func TestTuplipStream_BuildFromFile_WithoutRepository(t *testing.T) {
-	t.Run("Test Dockerfile", func(t *testing.T) {
-		filePath, err := filepath.Abs("./../../test/tags_without_repository.txt")
-		if err != nil {
-			panic(err)
-		}
-		expectedSet := mapset.NewSet()
-		file, err := os.Open(filePath)
-		if err != nil {
-			panic(err)
-		}
-		defer file.Close()
-
-		scanner := bufio.NewScanner(file)
-		for scanner.Scan() {
-			line := scanner.Text()
-			if line != "" {
-				expectedSet.Add(line)
+func TestTuplipStream_BuildFromFile(t *testing.T) {
+	tests := []struct {
+		name       string
+		dockerfile string
+		tags       string
+	}{
+		{"Without Repository", "../../test/WithoutRepository.Dockerfile", "../../test/tags_without_repository.txt"},
+		{"With Repository", "../../test/WithRepository.Dockerfile", "../../test/tags_with_repository.txt"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want, err := os.ReadFile(tt.tags)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		tuplipSrc, err := new(Tuplip).FromFile("../../test/WithoutRepository.Dockerfile", "")
-		if err != nil {
-			t.Errorf("Tuplip.Build() error = %v", err)
-			return
-		}
-		tStream := tuplipSrc.Build(false)
-		collector := collectors.Slice()
-		tStream.Into(collector)
-		select {
-		case gotErr := <-tStream.Open():
-			if gotErr != nil {
-				t.Errorf("Tuplip.Build() error = %v", gotErr)
-				return
+			source, err := new(Tuplip).FromFile(tt.dockerfile, "")
+			if err != nil {
+				t.Fatal(err)
 			}
-		case <-time.After(500 * time.Millisecond):
-			t.Fatal("Waited too long ...")
-		}
-		gotOutput := mapset.NewSet(collector.Get()...)
-		if !gotOutput.Equal(expectedSet) {
-			t.Errorf("Tuplip.Build() = %v,\nwant %v,\ndifference %v",
-				gotOutput, expectedSet, gotOutput.Difference(expectedSet))
-		}
-	})
-}
-
-func TestTuplipStream_BuildFromFile_WithRepository(t *testing.T) {
-	t.Run("Test Dockerfile With Repository", func(t *testing.T) {
-		filePath, err := filepath.Abs("./../../test/tags_with_repository.txt")
-		if err != nil {
-			panic(err)
-		}
-		expectedSet := mapset.NewSet()
-		file, err := os.Open(filePath)
-		if err != nil {
-			panic(err)
-		}
-		defer file.Close()
-
-		scanner := bufio.NewScanner(file)
-		for scanner.Scan() {
-			line := scanner.Text()
-			if line != "" {
-				expectedSet.Add(line)
-			}
-		}
-		tuplipSrc, err := new(Tuplip).FromFile("../../test/WithRepository.Dockerfile", "")
-		if err != nil {
-			t.Errorf("Tuplip.Build() error = %v", err)
-			return
-		}
-		tStream := tuplipSrc.Build(false)
-		collector := collectors.Slice()
-		tStream.Into(collector)
-		select {
-		case gotErr := <-tStream.Open():
-			if gotErr != nil {
-				t.Errorf("Tuplip.Build() error = %v", gotErr)
-				return
-			}
-		case <-time.After(500 * time.Millisecond):
-			t.Fatal("Waited too long ...")
-		}
-		gotOutput := mapset.NewSet(collector.Get()...)
-		if !gotOutput.Equal(expectedSet) {
-			t.Errorf("Tuplip.Build() = %v,\nwant %v,\ndifference %v",
-				gotOutput, expectedSet, gotOutput.Difference(expectedSet))
-		}
-	})
+			got, err := collect(t, source.Build(false))
+			checkTags(t, got, err, strings.Fields(string(want)), false)
+		})
+	}
 }
 
 func TestTuplipStream_PushStraightFromSlice(t *testing.T) {
 	type args struct {
-		input         []string
-		sep           string
-		requireSemver bool
+		input []string
 	}
 	tests := []struct {
 		name     string
@@ -423,82 +348,47 @@ func TestTuplipStream_PushStraightFromSlice(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var args = tt.pushArgs
 			tt.t.Simulate = true
-			tagSource := tt.t.FromSlice(args.input)
-			var tagStream = tagSource.Straight()
-			tagStream, tagErr := tagSource.Tag("source")
-			tagStream, pushErr := tagSource.Push()
-			tagCollector := collectors.Slice()
-			tagStream.Into(tagCollector)
-			select {
-			case gotErr := <-tagStream.Open():
-				if (gotErr != nil || tagErr != nil || pushErr != nil) != tt.wantErr {
-					t.Errorf("Tuplip.Push() error = %v, wantErr %v", gotErr, tt.wantErr)
-					return
-				}
-			case <-time.After(500 * time.Millisecond):
-				t.Fatal("Waited too long ...")
-			}
-			gotTagOutput := mapset.NewSet(tagCollector.Get()...)
-			wantTagOutput := mapset.NewSet()
-			for _, w := range tt.want {
-				wantTagOutput.Add(w)
-			}
-			if !gotTagOutput.Equal(wantTagOutput) {
-				t.Errorf("Tuplip.Push() = %v, want %v, difference %v",
-					gotTagOutput, wantTagOutput, gotTagOutput.Difference(wantTagOutput))
-			}
+			source := tt.t.FromSlice(tt.pushArgs.input)
+			source.Straight()
+			got, err := tagAndPush(t, source)
+			checkTags(t, got, err, tt.want, tt.wantErr)
 		})
 	}
 }
 
-func TestTuplip_getTags(t *testing.T) {
-	type fields struct {
-		Repository string
+func TestTuplip_dockerFailure(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if err := new(TuplipSource{tuplip: &Tuplip{}}).docker(context.Background(), "version"); err == nil {
+		t.Error("TuplipSource.docker() succeeds without docker")
+	} else if !strings.Contains(err.Error(), exec.ErrNotFound.Error()) {
+		t.Errorf("TuplipSource.docker() error = %v, want %v", err, exec.ErrNotFound)
 	}
+}
+
+func TestTuplip_getTags(t *testing.T) {
+	want := []string{"1.0", "1.0-alpine3.8"}
 	tests := []struct {
-		name    string
-		fields  fields
-		wantErr bool
+		name       string
+		repository string
+		wantErr    bool
 	}{
-		{
-			name:    "Unknown Repository",
-			fields:  fields{Repository: "gofunky/unknown"},
-			wantErr: true,
-		},
-		{
-			name:    "Invalid Repository Name",
-			fields:  fields{Repository: "$%"},
-			wantErr: true,
-		},
-		{
-			name:    "Empty Repository Name",
-			fields:  fields{Repository: ""},
-			wantErr: true,
-		},
-		{
-			name:    "Unary Repository",
-			fields:  fields{Repository: "alpine"},
-			wantErr: true, // TODO: find a way to check official images
-		},
-		{
-			name:   "Binary Repository",
-			fields: fields{Repository: "gofunky/git"},
-		},
+		{name: "Unknown Repository", repository: remoteRepository(t, "gofunky/other", want...) + "-unknown", wantErr: true},
+		{name: "Invalid Repository Name", repository: "$%", wantErr: true},
+		{name: "Empty Repository Name", wantErr: true},
+		{name: "Unary Repository", repository: remoteRepository(t, "alpine", want...)},
+		{name: "Binary Repository", repository: remoteRepository(t, "gofunky/git", want...)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tu := &TuplipSource{Repository: tt.fields.Repository, tuplip: &Tuplip{}}
-			tagSet, err := tu.getTags()
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Tuplip.getTags() error = %v, wantErr %v", err, tt.wantErr)
-				return
+			source := &TuplipSource{Repository: tt.repository, tuplip: &Tuplip{}}
+			tags, err := source.getTags(t.Context())
+			got := make([]string, 0, len(tags))
+			for tag := range tags {
+				got = append(got, tag)
 			}
-			if !tt.wantErr && len(tagSet) == 0 {
-				t.Errorf("Tuplip.getTags() returned no tags")
-				return
-			}
+			slices.Sort(got)
+			checkTags(t, got, err, want, tt.wantErr)
 		})
 	}
 }

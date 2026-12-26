@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+
 	"github.com/alecthomas/kong"
 	"github.com/emicklei/dot"
 )
@@ -58,5 +59,4 @@ func commandGraph(nextNode *kong.Node, parentNode *dot.Node, graph *dot.Graph) {
 	for _, subCmd := range nextNode.Children {
 		commandGraph(subCmd, dotNode, graph)
 	}
-	return
 }
