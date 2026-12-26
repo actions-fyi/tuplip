@@ -1,10 +1,12 @@
 package main
 
 import (
-	"github.com/alecthomas/kong"
-	"github.com/francoispqt/onelog"
-	"github.com/gofunky/tuplip/pkg/tupliplib"
+	"log/slog"
 	"os"
+	"strings"
+
+	"github.com/actions-fyi/tuplip/pkg/tupliplib"
+	"github.com/alecthomas/kong"
 )
 
 // cli references the cli command objects.
@@ -39,15 +41,35 @@ func main() {
 			Indenter: kong.TreeIndenter,
 		}),
 		kong.Vars{
-			"version": Version,
+			"version": version,
 		},
 	)
-	var levels = uint8(onelog.WARN | onelog.ERROR | onelog.FATAL)
-	if cli.Verbose {
-		levels = uint8(onelog.INFO | levels)
-	}
-	logger := onelog.New(os.Stderr, levels)
-	tupliplib.UseLogger(logger)
+	tupliplib.UseLogger(newLogger(cli.Verbose))
 	err := ctx.Run()
 	ctx.FatalIfErrorf(err)
+}
+
+// newLogger creates a logger that writes JSON lines to the stderr. Info messages are only included if it is verbose.
+func newLogger(verbose bool) *slog.Logger {
+	level := slog.LevelWarn
+	if verbose {
+		level = slog.LevelInfo
+	}
+	return slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
+		Level: level,
+		ReplaceAttr: func(groups []string, attr slog.Attr) slog.Attr {
+			if len(groups) > 0 {
+				return attr
+			}
+			switch attr.Key {
+			case slog.TimeKey:
+				return slog.Attr{}
+			case slog.LevelKey:
+				return slog.String(slog.LevelKey, strings.ToLower(attr.Value.String()))
+			case slog.MessageKey:
+				attr.Key = "message"
+			}
+			return attr
+		},
+	}))
 }
