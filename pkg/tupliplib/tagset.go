@@ -7,14 +7,21 @@ import (
 )
 
 // tagSet is a set of the alternative representations of a single tag vector, e.g., foo, foo1, and foo1.0.
-type tagSet map[string]struct{}
+type tagSet struct {
+	elems map[string]struct{}
+	// preRelease marks a vector that has a pre-release version, e.g., 1.0.0-rc.1. Tags without it belong to the stable
+	// release, so it is part of every combination.
+	preRelease bool
+	// alias is the alias of a pre-release vector. It is not one of its representations, but selects it in a filter.
+	alias string
+}
 
 // combination is a selection of tag vectors that are joined to tags.
 type combination []tagSet
 
 // newTagSet creates a set of the given elements.
 func newTagSet(elems ...string) tagSet {
-	result := make(tagSet, len(elems))
+	result := tagSet{elems: make(map[string]struct{}, len(elems))}
 	for _, elem := range elems {
 		result.add(elem)
 	}
@@ -23,34 +30,28 @@ func newTagSet(elems ...string) tagSet {
 
 // add adds the element to the set.
 func (s tagSet) add(elem string) {
-	s[elem] = struct{}{}
+	s.elems[elem] = struct{}{}
 }
 
 // contains marks if the element is in the set.
 func (s tagSet) contains(elem string) bool {
-	_, ok := s[elem]
+	_, ok := s.elems[elem]
 	return ok
 }
 
-// equal marks if both sets have the same elements.
-func (s tagSet) equal(other tagSet) bool {
-	return maps.Equal(s, other)
+// Equal marks if both sets have the same elements.
+func (s tagSet) Equal(other tagSet) bool {
+	return maps.Equal(s.elems, other.elems)
 }
 
-// difference returns the elements that are not in the other set.
-func (s tagSet) difference(other tagSet) tagSet {
-	result := make(tagSet, len(s))
-	for elem := range s {
-		if !other.contains(elem) {
-			result.add(elem)
-		}
-	}
-	return result
+// empty marks if the set has no elements.
+func (s tagSet) empty() bool {
+	return len(s.elems) == 0
 }
 
 // sorted returns the elements in alphabetical order.
 func (s tagSet) sorted() []string {
-	return slices.Sorted(maps.Keys(s))
+	return slices.Sorted(maps.Keys(s.elems))
 }
 
 // compare determines the order of two sets from their string representations. The closing bracket takes part in it,

@@ -1,12 +1,14 @@
 package tupliplib
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"math"
 	"math/bits"
 	"slices"
 	"strings"
+
+	"github.com/blang/semver/v4"
 )
 
 // distinct removes all sets that equal a previous one, and those without any elements, i.e., the vectors of which all
@@ -14,7 +16,7 @@ import (
 func distinct(sets []tagSet) []tagSet {
 	result := make([]tagSet, 0, len(sets))
 	for _, set := range sets {
-		if len(set) > 0 && !slices.ContainsFunc(result, set.equal) {
+		if !set.empty() && !slices.ContainsFunc(result, set.Equal) {
 			result = append(result, set)
 		}
 	}
@@ -100,6 +102,12 @@ func toTagVector(inst string) (vector []string) {
 	}
 	var firstVector string
 	repository, version, alias := splitFromInstruction(inst)
+	if repository == WildcardDependency {
+		// The suffix of a full root version is its pre-release, e.g., 1.0.0-rc.1, and not another tag vector.
+		if _, err := semver.ParseTolerant(version); err == nil {
+			return append(vector, strings.Join([]string{repository, version}, VersionSeparator))
+		}
+	}
 	if strings.HasPrefix(alias, IgnoredAliasPrefix) {
 		return
 	} else if repository == DockerScratch && alias != "" {
@@ -157,58 +165,73 @@ func findRepository(lines []string) (repository string, err error) {
 	return
 }
 
-// removeCommon removes the elements of next from all sets in the seed.
-// Empty sets are removed on the second run to be able to find equal sets in the subsequent run.
-// Fails if none of next's elements is found in any of seed's sets.
-func removeCommon(seed map[string]tagSet, next tagSet) error {
-	var found bool
-	for tag, vectors := range seed {
-		if len(vectors) == 0 {
-			delete(seed, tag)
-			continue
-		}
-		remaining := vectors.difference(next)
-		if len(remaining) < len(vectors) {
-			found = true
-		}
-		seed[tag] = remaining
-	}
-	if !found {
-		return fmt.Errorf("the given tag vector '%v' was not found in any remote tags", next)
-	}
-	return nil
+// match describes how well a remote tag matches the given tag vectors.
+type match struct {
+	tag string
+	// vectors is the number of given tag vectors that the tag contains.
+	vectors int
+	// overhead is the number of elements in the tag that belong to none of the given tag vectors.
+	overhead int
+	// precision sums up how precise the contained representations are, e.g., foo1.0 is more precise than foo1.
+	precision int
 }
 
-// keyForSmallest finds the smallest set in the map and returns its key.
-func keyForSmallest(seed map[string]tagSet) string {
-	smallestSets := make([]string, 0)
-	smallest := minVal(seed)
-	for tag, vectors := range seed {
-		if len(vectors) == smallest {
-			smallestSets = append(smallestSets, tag)
+// matchTag compares the elements of the remote tag with the given tag vectors.
+func matchTag(tag string, vectors []tagSet) match {
+	result := match{tag: tag}
+	remaining := strings.Split(tag, DockerTagSeparator)
+	for _, vector := range vectors {
+		// Every representation starts with the less precise ones, so the alphabetical order is the order of precision.
+		for precision, elem := range slices.Backward(vector.sorted()) {
+			parts := strings.Split(elem, DockerTagSeparator)
+			if index := indexOf(remaining, parts); index >= 0 {
+				remaining = slices.Delete(remaining, index, index+len(parts))
+				result.vectors++
+				result.precision += precision
+				break
+			}
 		}
 	}
-	return mostSeparators(smallestSets, DockerTagSeparator)
-}
-
-// minVal finds the size of the smallest set in the given map.
-func minVal(sets map[string]tagSet) int {
-	smallest := math.MaxInt
-	for _, set := range sets {
-		smallest = min(smallest, len(set))
-	}
-	return smallest
-}
-
-// mostSeparators finds the element in the given slice that contains the most separators.
-func mostSeparators(values []string, sep string) (result string) {
-	slices.Sort(values)
-	maxNumber := -1
-	for _, v := range values {
-		if c := strings.Count(v, sep); c > maxNumber {
-			maxNumber = c
-			result = v
-		}
-	}
+	result.overhead = len(remaining)
 	return result
+}
+
+// indexOf finds the first position at which the parts appear consecutively in the elements, or -1.
+func indexOf(elems []string, parts []string) int {
+	for i := 0; i+len(parts) <= len(elems); i++ {
+		if slices.Equal(elems[i:i+len(parts)], parts) {
+			return i
+		}
+	}
+	return -1
+}
+
+// compare orders the better match first. It contains more of the given tag vectors, has less overhead,
+// or is more precise. The alphabetical order decides between equal ones.
+func (m match) compare(other match) int {
+	return cmp.Or(
+		cmp.Compare(other.vectors, m.vectors),
+		cmp.Compare(m.overhead, other.overhead),
+		cmp.Compare(other.precision, m.precision),
+		strings.Compare(m.tag, other.tag),
+	)
+}
+
+// bestMatch finds the remote tag that contains as many of the given tag vectors as possible with as little overhead
+// as possible, and prefers the most precise one of these.
+// Fails if any of the tag vectors is not found in any remote tag.
+func bestMatch(tags []string, vectors []tagSet) (string, error) {
+	for _, vector := range vectors {
+		if !slices.ContainsFunc(tags, func(tag string) bool { return matchTag(tag, []tagSet{vector}).vectors > 0 }) {
+			return "", fmt.Errorf("the given tag vector '%v' was not found in any remote tags", vector)
+		}
+	}
+	if len(tags) == 0 {
+		return "", nil
+	}
+	matches := make([]match, len(tags))
+	for i, tag := range tags {
+		matches[i] = matchTag(tag, vectors)
+	}
+	return slices.MinFunc(matches, match.compare).tag, nil
 }

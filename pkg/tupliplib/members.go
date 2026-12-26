@@ -34,8 +34,21 @@ func (t Tuplip) buildTag(withBase bool, alias string, versionDigits ...uint64) s
 }
 
 // buildVersionSet parses all possible shortened version representations from a semantic version object.
+// A pre-release version is only represented by itself since the shortened ones belong to the stable releases.
 func (t Tuplip) buildVersionSet(withBase bool, alias string, versionArity int, version semver.Version) tagSet {
 	result := newTagSet()
+	if len(version.Pre) > 0 {
+		// The build metadata is left out since Docker tags can't contain a plus sign.
+		version.Build = nil
+		tag := version.String()
+		if withBase {
+			tag = alias + tag
+			result.alias = alias
+		}
+		result.preRelease = true
+		result.add(tag)
+		return result
+	}
 	if withBase && !t.ExcludeBase {
 		result.add(alias)
 	}
@@ -77,7 +90,7 @@ func (t Tuplip) splitVersion(requireSemver bool) func(ctx context.Context, input
 		}
 		version, err := parse(versionText)
 		if err != nil {
-			return nil, fmt.Errorf("the tag vector '%s' has an invalid version: %w", inputTag, err)
+			return tagSet{}, fmt.Errorf("the tag vector '%s' has an invalid version: %w", inputTag, err)
 		}
 		versionArity := strings.Count(versionText, VersionDot) + 1
 		return t.buildVersionSet(withBase, alias, versionArity, version), nil
@@ -103,12 +116,13 @@ func (t Tuplip) splitBySeparator(sep string) func(input string) iter.Seq[string]
 // combinations generates all combinations of the given tag vectors, i.e., their power set without the empty set.
 // If *Tuplip.AddLatest is true, an additional 'latest' tag is included.
 // If *Tuplip.ExclusiveLatest is true and the tag vectors contain a 'latest' root version, 'latest' is the only result.
+// Pre-release vectors are part of every combination, so that no tag of a stable release is generated.
 // It fails if there is nothing to combine.
 func (t Tuplip) combinations(_ context.Context, vectors []tagSet) iter.Seq2[combination, error] {
 	return func(yield func(combination, error) bool) {
 		latest := newTagSet(DockerLatestTag)
 		vectors = distinct(vectors)
-		hasLatest := slices.ContainsFunc(vectors, latest.equal)
+		hasLatest := slices.ContainsFunc(vectors, latest.Equal)
 		if t.ExclusiveLatest && hasLatest {
 			logger.Info("exclusive latest tag was found")
 			yield(combination{latest}, nil)
@@ -123,7 +137,16 @@ func (t Tuplip) combinations(_ context.Context, vectors []tagSet) iter.Seq2[comb
 			yield(nil, fmt.Errorf("%d tag vectors are too many to combine", len(vectors)))
 			return
 		}
+		var required uint64
+		for i, vector := range vectors {
+			if vector.preRelease {
+				required |= 1 << i
+			}
+		}
 		for selection := uint64(1); selection < 1<<len(vectors); selection++ {
+			if selection&required != required {
+				continue
+			}
 			if !yield(pick(vectors, selection), nil) {
 				return
 			}
@@ -159,7 +182,9 @@ func (t Tuplip) join(vectors combination) iter.Seq[string] {
 // withFilter excludes all tags without the given set of tag vectors from the output set.
 func (t Tuplip) withFilter(vectors combination) bool {
 	for _, filterVector := range t.Filter {
-		if !slices.ContainsFunc(vectors, func(v tagSet) bool { return v.contains(filterVector) }) {
+		if !slices.ContainsFunc(vectors, func(v tagSet) bool {
+			return v.contains(filterVector) || v.preRelease && v.alias == filterVector
+		}) {
 			logger.Info("filtering tag since the required filter vector is missing",
 				"tag", fmt.Sprint(vectors), "filter vector", filterVector)
 			return false
@@ -168,14 +193,14 @@ func (t Tuplip) withFilter(vectors combination) bool {
 	return true
 }
 
-// getTags fetches the set of tags for the given Docker repository.
-func (s *TuplipSource) getTags(ctx context.Context) (map[string]tagSet, error) {
+// getTags fetches the tags for the given Docker repository.
+func (s *TuplipSource) getTags(ctx context.Context) ([]string, error) {
 	if s.Repository == "" {
 		return nil, errors.New("a Docker repository is required")
 	}
 	logger.Info("fetching tags for remote repository", "repository", s.Repository)
 	if s.tuplip.Simulate {
-		return map[string]tagSet{}, nil
+		return nil, nil
 	}
 	repository, err := name.NewRepository(s.Repository)
 	if err != nil {
@@ -188,25 +213,16 @@ func (s *TuplipSource) getTags(ctx context.Context) (map[string]tagSet, error) {
 	if len(tags) == 0 {
 		return nil, errors.New("no Docker tags could be found on the given remote")
 	}
-	tagMap := make(map[string]tagSet, len(tags))
-	for _, tag := range tags {
-		tagMap[tag] = newTagSet(strings.Split(tag, DockerTagSeparator)...)
-	}
-	return tagMap, nil
+	return tags, nil
 }
 
-// findTag finds the remote tag that matches the given tag vectors with as little overhead as possible.
+// findTag finds the most precise remote tag that matches the given tag vectors with as little overhead as possible.
 func (s *TuplipSource) findTag(ctx context.Context, vectors []tagSet) (string, error) {
-	tagMap, err := s.getTags(ctx)
+	tags, err := s.getTags(ctx)
 	if err != nil {
 		return "", err
 	}
-	for _, vector := range vectors {
-		if err := removeCommon(tagMap, vector); err != nil {
-			return "", err
-		}
-	}
-	return keyForSmallest(tagMap), nil
+	return bestMatch(tags, vectors)
 }
 
 // prefix adds the target repository as prefix to the output tags.
@@ -231,17 +247,17 @@ func (s *TuplipSource) dockerTag(sourceTag string) func(ctx context.Context, inp
 // dockerPush pushes all inputTags to their registry and logs if a tag was already there.
 func (s *TuplipSource) dockerPush() func(ctx context.Context, targetTag string) error {
 	var once sync.Once
-	var tagMap map[string]tagSet
+	var remoteTags []string
 	return func(ctx context.Context, targetTag string) error {
 		once.Do(func() {
 			// The remote tags only affect the log message, so a repository that doesn't exist yet is no error.
-			tagMap, _ = s.getTags(ctx)
+			remoteTags, _ = s.getTags(ctx)
 		})
 		if err := s.docker(ctx, "push", targetTag); err != nil {
 			return err
 		}
 		inputTag := targetTag[strings.LastIndex(targetTag, VersionSeparator)+1:]
-		if _, exist := tagMap[inputTag]; exist {
+		if slices.Contains(remoteTags, inputTag) {
 			logger.Info("repushed", "tag", targetTag)
 		} else {
 			logger.Info("pushed", "tag", targetTag)

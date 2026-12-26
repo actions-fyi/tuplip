@@ -44,198 +44,55 @@ func Test_distinct(t *testing.T) {
 	}
 }
 
-func Test_removeCommon(t *testing.T) {
-	type args struct {
-		seed map[string]tagSet
-		next tagSet
-	}
+func Test_bestMatch(t *testing.T) {
+	alpine := newTagSet("alpine", "alpine3", "alpine3.8")
+	root := newTagSet("2", "2.18", "2.18.0")
 	tests := []struct {
 		name    string
-		args    args
-		want    map[string]tagSet
+		tags    []string
+		vectors []tagSet
+		want    string
 		wantErr bool
 	}{
+		{name: "No Remote Tags", vectors: []tagSet{alpine}, wantErr: true},
+		{name: "Not Found", tags: []string{"tag"}, vectors: []tagSet{alpine}, wantErr: true},
+		{name: "One Of Two Not Found", tags: []string{"alpine"}, vectors: []tagSet{alpine, root}, wantErr: true},
+		{name: "Most Precise", tags: []string{"2", "2.18", "2.18.0", "2.18.1"}, vectors: []tagSet{root}, want: "2.18.0"},
+		{name: "Next Precise", tags: []string{"2", "2.18", "2.18.1"}, vectors: []tagSet{root}, want: "2.18"},
+		{name: "Less Overhead", tags: []string{"2.18", "2.18.0-foo"}, vectors: []tagSet{root}, want: "2.18"},
 		{
-			name: "Unary seed",
-			args: args{
-				seed: map[string]tagSet{
-					"tag": newTagSet("tag"),
-				},
-				next: newTagSet("tag"),
-			},
-			want: map[string]tagSet{
-				"tag": newTagSet(),
-			},
+			name:    "Most Precise Of All Vectors",
+			tags:    []string{"2-alpine", "2-alpine3.8", "2.18.0-alpine", "2.18.0-alpine3.8", "2.18.0", "alpine3.8"},
+			vectors: []tagSet{root, alpine},
+			want:    "2.18.0-alpine3.8",
 		},
 		{
-			name: "No matching set elements",
-			args: args{
-				seed: map[string]tagSet{
-					"tag": newTagSet("tag"),
-				},
-				next: newTagSet("unknown"),
-			},
-			wantErr: true,
+			name:    "Other Order",
+			tags:    []string{"alpine3.8", "alpine3.8-2.18.0", "alpine-2"},
+			vectors: []tagSet{root, alpine},
+			want:    "alpine3.8-2.18.0",
 		},
 		{
-			name: "Binary seed",
-			args: args{
-				seed: map[string]tagSet{
-					"tag":        newTagSet("tag"),
-					"second-tag": newTagSet("tag", "second"),
-				},
-				next: newTagSet("tag"),
-			},
-			want: map[string]tagSet{
-				"tag":        newTagSet(),
-				"second-tag": newTagSet("second"),
-			},
+			name:    "More Vectors Before Less Overhead",
+			tags:    []string{"alpine3.8", "2.18.0", "2-alpine-foo"},
+			vectors: []tagSet{alpine, root},
+			want:    "2-alpine-foo",
 		},
 		{
-			name: "Complex seed",
-			args: args{
-				seed: map[string]tagSet{
-					"empty":              newTagSet(),
-					"tag":                newTagSet("tag"),
-					"second-tag":         newTagSet("tag", "second"),
-					"1.2.3-alias-tag1.2": newTagSet("tag1.2", "alias", "1.2.3"),
-				},
-				next: newTagSet("tag", "tag1", "tag1.2", "tag1.2.3"),
-			},
-			want: map[string]tagSet{
-				"tag":                newTagSet(),
-				"second-tag":         newTagSet("second"),
-				"1.2.3-alias-tag1.2": newTagSet("alias", "1.2.3"),
-			},
+			name:    "Pre-Release",
+			tags:    []string{"2.18.0", "2.18.0-rc.1", "2.18.0-rc.1-alpine3.8"},
+			vectors: []tagSet{newTagSet("2.18.0-rc.1")},
+			want:    "2.18.0-rc.1",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := tt.args.seed
-			err := removeCommon(got, tt.args.next)
+			got, err := bestMatch(tt.tags, tt.vectors)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("removeCommon() error = %v, wantErr %v", err, tt.wantErr)
-				return
+				t.Fatalf("bestMatch() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if !tt.wantErr && !cmp.Equal(got, tt.want) {
-				t.Errorf("removeCommon() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func Test_keyForSmallest(t *testing.T) {
-	type args struct {
-		seed map[string]tagSet
-	}
-	tests := []struct {
-		name       string
-		args       args
-		wantResult string
-	}{
-		{
-			name: "Empty Input",
-			args: args{seed: map[string]tagSet{}},
-		},
-		{
-			name: "Unary Input",
-			args: args{seed: map[string]tagSet{
-				"tag": newTagSet(),
-			}},
-			wantResult: "tag",
-		},
-		{
-			name: "Binary Input",
-			args: args{seed: map[string]tagSet{
-				"tag":        newTagSet(),
-				"second-tag": newTagSet("second"),
-			}},
-			wantResult: "tag",
-		},
-		{
-			name: "Complex Input",
-			args: args{seed: map[string]tagSet{
-				"tag":                newTagSet(),
-				"second-tag":         newTagSet("second"),
-				"1.2.3-alias-tag1.2": newTagSet("alias", "1.2.3"),
-			}},
-			wantResult: "tag",
-		},
-		{
-			name: "Duplicates Input",
-			args: args{seed: map[string]tagSet{
-				"first-tag":          newTagSet(),
-				"second-tag":         newTagSet("second"),
-				"1.2.3-alias-tag1.2": newTagSet(),
-			}},
-			wantResult: "1.2.3-alias-tag1.2",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotResult := keyForSmallest(tt.args.seed); gotResult != tt.wantResult {
-				t.Errorf("keyForSmallest() = %v, want %v", gotResult, tt.wantResult)
-			}
-		})
-	}
-}
-
-func Test_minVal(t *testing.T) {
-	type args struct {
-		numbers map[string]tagSet
-	}
-	tests := []struct {
-		name          string
-		args          args
-		wantMinNumber int
-	}{
-		{
-			name: "Sample Input With Duplicates",
-			args: args{numbers: map[string]tagSet{
-				"foo":   newTagSet("a", "b"),
-				"boo":   newTagSet("c", "d"),
-				"other": newTagSet("a", "b", "c"),
-			}},
-			wantMinNumber: 2,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotMinNumber := minVal(tt.args.numbers); gotMinNumber != tt.wantMinNumber {
-				t.Errorf("minVal() = %v, want %v", gotMinNumber, tt.wantMinNumber)
-			}
-		})
-	}
-}
-
-func Test_mostSeparators(t *testing.T) {
-	type args struct {
-		values []string
-		sep    string
-	}
-	tests := []struct {
-		name       string
-		args       args
-		wantResult string
-	}{
-		{
-			name: "Sample Input With Duplicates",
-			args: args{
-				values: []string{
-					"a;b",
-					"d;b;c",
-					"a;b;c",
-					"x",
-				},
-				sep: ";",
-			},
-			wantResult: "a;b;c",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if gotResult := mostSeparators(tt.args.values, tt.args.sep); gotResult != tt.wantResult {
-				t.Errorf("mostSeparators() = %v, want %v", gotResult, tt.wantResult)
+			if got != tt.want {
+				t.Errorf("bestMatch() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -342,6 +199,16 @@ func Test_toTagVector(t *testing.T) {
 			name:       "Wildcard Repo With Version",
 			args:       args{"FROM _:1.2.3"},
 			wantVector: []string{"_:1.2.3"},
+		},
+		{
+			name:       "Wildcard Repo With Pre-Release Version",
+			args:       args{"FROM _:1.2.3-rc.1"},
+			wantVector: []string{"_:1.2.3-rc.1"},
+		},
+		{
+			name:       "Wildcard Repo With Short Version And Another Vector",
+			args:       args{"FROM _:1.2-alpine3.8"},
+			wantVector: []string{"_:1.2", "alpine:3.8"},
 		},
 		{
 			name:       "Scratch Repo With Version",

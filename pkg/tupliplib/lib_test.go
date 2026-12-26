@@ -201,6 +201,35 @@ func TestTuplipStream(t *testing.T) {
 				"1-alpine3.8-docker", "1-alpine3.8-docker2", "alpine3.8-docker", "alpine3.8-docker2",
 			},
 		},
+		{
+			name:      "Pre-Release Root Version",
+			buildArgs: &args{input: []string{"_:v1.2.3-rc.1+build", "alpine:3.8"}},
+			want: []string{
+				"1.2.3-rc.1", "1.2.3-rc.1-alpine", "1.2.3-rc.1-alpine3", "1.2.3-rc.1-alpine3.8",
+			},
+		},
+		{
+			name:      "Pre-Release Root Version With Semver Required",
+			buildArgs: &args{input: []string{"_:1.2.3-rc.1"}, requireSemver: true},
+			want:      []string{"1.2.3-rc.1"},
+		},
+		{
+			name:      "Pre-Release Root Version With Latest Addition",
+			buildArgs: &args{input: []string{"_:1.2.3-rc.1"}},
+			t:         Tuplip{AddLatest: true},
+			want:      []string{"1.2.3-rc.1", "latest"},
+		},
+		{
+			name:      "Pre-Release Dependency Version",
+			buildArgs: &args{input: []string{"_:1.0", "go:1.2.3-rc.1"}},
+			want:      []string{"go1.2.3-rc.1", "1-go1.2.3-rc.1", "1.0-go1.2.3-rc.1"},
+		},
+		{
+			name:      "Filter Pre-Release Dependency Version",
+			buildArgs: &args{input: []string{"go:1.2.3-rc.1", "foo"}},
+			t:         Tuplip{Filter: []string{"go", "foo"}},
+			want:      []string{"foo-go1.2.3-rc.1"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+"_BuildFromReader", func(t *testing.T) {
@@ -244,6 +273,7 @@ func TestTuplipStream_FromReaderFailure(t *testing.T) {
 }
 
 func TestTuplipStream_FindFromReader(t *testing.T) {
+	versions := remoteRepository(t, "library/alpine", "3", "3.8", "3.8.5", "3.9", "3.8.5-rc.1", "latest")
 	repository := remoteRepository(t, "gofunky/git",
 		"latest", "envload", "alpine3.8", "alpine3.8-envload", "2.18.0-alpine3.8-envload")
 	tests := []struct {
@@ -268,6 +298,9 @@ func TestTuplipStream_FindFromReader(t *testing.T) {
 			input:      []string{"envload", "alpine:3.8", "_:2.18.0"},
 			want:       []string{"2.18.0-alpine3.8-envload"},
 		},
+		{name: "Most Precise Version", repository: versions, input: []string{"_:3.8"}, want: []string{"3.8"}},
+		{name: "Full Version", repository: versions, input: []string{"_:3.8.5"}, want: []string{"3.8.5"}},
+		{name: "Pre-Release", repository: versions, input: []string{"_:3.8.5-rc.1"}, want: []string{"3.8.5-rc.1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -383,11 +416,7 @@ func TestTuplip_getTags(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			source := &TuplipSource{Repository: tt.repository, tuplip: &Tuplip{}}
 			tags, err := source.getTags(t.Context())
-			got := make([]string, 0, len(tags))
-			for tag := range tags {
-				got = append(got, tag)
-			}
-			slices.Sort(got)
+			got := slices.Sorted(slices.Values(tags))
 			checkTags(t, got, err, want, tt.wantErr)
 		})
 	}
