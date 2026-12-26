@@ -72,7 +72,18 @@ to parse its FROM instructions as vectors.
 
 ### Get the binary
 
-Download it from the [releases](https://github.com/actions-fyi/tuplip/releases), or build it with Go 1.27 or later:
+On Debian and Ubuntu, install it from the apt repository:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/actions-fyi.asc https://apt.actions.fyi/actions-fyi.asc
+echo 'deb [signed-by=/etc/apt/keyrings/actions-fyi.asc] https://apt.actions.fyi stable main' | sudo tee /etc/apt/sources.list.d/actions-fyi.list
+sudo apt update && sudo apt install tuplip
+```
+
+On Windows, run the `.msi` from the [releases](https://github.com/actions-fyi/tuplip/releases), which also adds tuplip to the `PATH`.
+
+The [releases](https://github.com/actions-fyi/tuplip/releases) also hold archives for every platform. Or build it with Go 1.27 or later:
 
 ```bash
 go install github.com/actions-fyi/tuplip/cmd/tuplip@latest

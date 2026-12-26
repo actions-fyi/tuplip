@@ -1,0 +1,26 @@
+<!--
+  The tuplip MSI: installs tuplip.exe and adds its folder to the PATH. Build it
+  on Windows with the .NET SDK:
+
+    dotnet build packaging/msi/tuplip.wixproj -c Release -p:ProductVersion=1.2.3 -p:BinariesDir=<directory holding tuplip.exe>
+
+  ProductVersion is numeric (major.minor.patch): Windows Installer compares
+  the first three fields for upgrades. InstallerPlatform is x64 or arm64.
+  Releases build one MSI for each, with the signed tuplip.exe in BinariesDir
+  (shared-workflows' _go-release.yml, with msi in go-release-features). The
+  project accepts the WiX Open Source Maintenance Fee EULA (AcceptEula); see
+  https://wixtoolset.org/osmf/.
+-->
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <PropertyGroup>
+    <OutputName>tuplip</OutputName>
+    <InstallerPlatform Condition="'$(InstallerPlatform)' == ''">x64</InstallerPlatform>
+    <AcceptEula>wix7</AcceptEula>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>ProductVersion=$(ProductVersion);BinariesDir=$(BinariesDir);RepositoryDir=$(MSBuildProjectDirectory)\..\..</DefineConstants>
+  </PropertyGroup>
+  <Target Name="CheckInputs" BeforeTargets="Build">
+    <Error Condition="'$(ProductVersion)' == ''" Text="Set ProductVersion, e.g. -p:ProductVersion=1.2.3." />
+    <Error Condition="'$(BinariesDir)' == '' Or !Exists('$(BinariesDir)\tuplip.exe')" Text="Set BinariesDir to the directory holding the built tuplip.exe (got '$(BinariesDir)')." />
+  </Target>
+</Project>

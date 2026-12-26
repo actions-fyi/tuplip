@@ -1,0 +1,29 @@
+# The Debian package the release builds from the tuplip binary: _deb.yml of
+# actions-fyi/shared-workflows reads this file on the push of a v* tag, with
+# VERSION, ARCH and BUILD_DIR set, and the org's apt repository serves the
+# result.
+name: tuplip
+version: ${VERSION}
+arch: ${ARCH}
+maintainer: actions-fyi releases <releases@actions.fyi>
+description: |-
+  Convention-forming Docker tag generator and checker
+  tuplip builds Docker tags from versioned tag vectors or from the FROM
+  instructions of a Dockerfile, finds matching tags in a registry, and tags
+  and pushes images with them.
+homepage: https://github.com/actions-fyi/tuplip
+license: LGPL-3.0
+section: utils
+# Only the tag and push commands run the docker CLI.
+suggests:
+  - docker-ce-cli | docker.io
+contents:
+  - src: ${BUILD_DIR}/tuplip
+    dst: /usr/bin/tuplip
+    expand: true
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/tuplip/copyright
+    file_info:
+      mode: 0644
