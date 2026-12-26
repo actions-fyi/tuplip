@@ -26,6 +26,7 @@ tuplip generates and checks Docker tags in a transparent and convention-forming 
   * [Unversioned Alias Tag Vectors](#unversioned-alias-tag-vectors)
   * [Versioned Dependency Tag Vectors](#versioned-dependency-tag-vectors)
   * [Versioned Root Tag Vectors](#versioned-root-tag-vectors)
+  * [Pre-Release Versions](#pre-release-versions)
 - [Sources](#sources)
   * [From Standard Input](#from-standard-input)
   * [As Parameter](#as-parameter)
@@ -228,6 +229,7 @@ gofunky/ignore:0.0.2-test
 `tuplip find` works vice versa. Projects with larger dependency graphs are difficult to track.
 This command helps you to find the most appropriate tag given your required dependency versions.
 It finds the tag matching as many of your given dependencies as possible with as little overhead as possible. 
+If several tags match equally well, it prints the one with the most precise versions, e.g., `3.8` instead of `3`.
 The Docker Hub repository to check can be any repository that follows the common convention.
 
 #### Why it is necessary
@@ -259,7 +261,7 @@ and preserve the defined versions.
 Let's assume, we need git version 2.18.0 besides the given alpine version 3.8.
 
 ```bash
-tuplip find gofunky/git from alpine:3.8
+tuplip find in gofunky/git from _:2.18.0 alpine:3.8
 ```
 
 Then, the most appropriate image would be: 
@@ -328,6 +330,25 @@ dep
 1.0-dep
 ```
 
+### Pre-Release Versions
+
+A pre-release version is not shortened, and it is part of every tag.
+That way, a release candidate never replaces the tags of a stable release.
+Only `--add-latest` still adds the `latest` tag.
+
+#### Example
+
+```bash
+echo "_:1.0.0-rc.1 dep" | tuplip build from stdin
+```
+
+#### Result
+
+```bash
+1.0.0-rc.1
+1.0.0-rc.1-dep
+```
+
 ## Sources
 
 ### From Standard Input
@@ -386,6 +407,7 @@ the target tags from it.
 The `ARG` instruction that is called `VERSION` will be interpreted as the root tag vector version.
 Alternatively, one may use the `--root-version`, or short `-r`, flag to override it.
 If no root tag vector is required, simply remove the respective `ARG` instruction.
+Everything after the first hyphen of a full version is its pre-release, e.g., `rc.1` in `1.0.0-rc.1`.
 
 The target repository will be derived (e.g, the one to check using the `find` command)
 from the `ARG` instruction that is called `REPOSITORY`.
@@ -507,7 +529,7 @@ latest
 
 ### separator
 
-`--separator` or `-s` sets a different tag vector separator when reading from standard input.
+`--separator` sets a different tag vector separator when reading from standard input.
 
 #### Example
 
