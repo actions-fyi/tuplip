@@ -62,16 +62,24 @@ func withoutWildcard(input string) string {
 }
 
 // splitFromInstruction splits up a FROM instruction to the repository, the tag, and the alias.
+// Flags such as --platform and the digest of the image are left out.
 func splitFromInstruction(inst string) (repo string, version string, alias string) {
-	withoutFrom := withoutFrom(inst)
-	aliasTuple := strings.SplitN(withoutFrom, DockerAs, 2)
-	if len(aliasTuple) > 1 {
-		alias = strings.TrimSpace(aliasTuple[1])
+	fields := strings.Fields(withoutFrom(inst))
+	for len(fields) > 0 && strings.HasPrefix(fields[0], DockerFlagPrefix) {
+		fields = fields[1:]
 	}
-	repoTuple := strings.SplitN(aliasTuple[0], VersionSeparator, 2)
-	repo = strings.TrimSpace(repoTuple[0])
-	if len(repoTuple) > 1 {
-		version = strings.TrimSpace(repoTuple[1])
+	if len(fields) == 0 {
+		return
+	}
+	// Dockerfile keywords are not case-sensitive.
+	if len(fields) > 2 && strings.EqualFold(fields[1], strings.TrimSpace(DockerAs)) {
+		alias = fields[2]
+	}
+	repo, _, _ = strings.Cut(fields[0], DigestSeparator)
+	// A colon in front of the last slash belongs to the port of the registry.
+	name := strings.LastIndex(repo, RepositorySeparator) + 1
+	if tag := strings.Index(repo[name:], VersionSeparator); tag >= 0 {
+		repo, version = repo[:name+tag], repo[name+tag+1:]
 	}
 	return
 }
@@ -97,11 +105,11 @@ func transformRootVersion(remove bool) func(inst string) string {
 // toTagVector converts the given FROM instruction to a tag component.
 func toTagVector(inst string) (vector []string) {
 	vector = make([]string, 0)
-	if inst == ScratchInstruction {
-		return
-	}
 	var firstVector string
 	repository, version, alias := splitFromInstruction(inst)
+	if repository == "" || repository == DockerScratch && version == "" && alias == "" {
+		return
+	}
 	if repository == WildcardDependency {
 		// The suffix of a full root version is its pre-release, e.g., 1.0.0-rc.1, and not another tag component.
 		if _, err := semver.ParseTolerant(version); err == nil {
@@ -113,12 +121,8 @@ func toTagVector(inst string) (vector []string) {
 	} else if repository == DockerScratch && alias != "" {
 		firstVector = alias
 	} else {
-		repoParts := strings.SplitN(repository, RepositorySeparator, 2)
-		if len(repoParts) > 1 {
-			firstVector = repoParts[1]
-		} else {
-			firstVector = repoParts[0]
-		}
+		// Neither the registry nor the organization is part of the alias.
+		firstVector = repository[strings.LastIndex(repository, RepositorySeparator)+1:]
 	}
 	parts := strings.Split(version, DockerTagSeparator)
 	firstVersion := parts[0]

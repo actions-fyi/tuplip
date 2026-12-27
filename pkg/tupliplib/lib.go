@@ -73,7 +73,7 @@ func (t *Tuplip) FromFile(src string, overrideVersion string) (source *TuplipSou
 	unixLines := strings.ReplaceAll(string(content), "\r\n", "\n")
 	var lines = strings.Split(unixLines, "\n")
 	if overrideVersion != "" {
-		lines = append(lines, WildcardInstruction+overrideVersion)
+		lines = append(lines, WildcardInstruction+strings.TrimSpace(overrideVersion))
 	}
 	repository, err := findRepository(lines)
 	if err != nil {

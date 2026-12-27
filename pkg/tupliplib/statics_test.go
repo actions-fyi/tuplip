@@ -230,6 +230,76 @@ func Test_toTagVector(t *testing.T) {
 			args:       args{"FROM gofunky/golang:1.11.0-alpine3.8-master"},
 			wantVector: []string{"golang:1.11.0", "alpine:3.8", "master"},
 		},
+		{
+			name:       "Alias In Capital Letters",
+			args:       args{"FROM golang:1.27.5 AS builder"},
+			wantVector: []string{"golang:1.27.5"},
+		},
+		{
+			name:       "Scratch Repo With Alias In Capital Letters",
+			args:       args{"FROM scratch AS goo"},
+			wantVector: []string{"goo"},
+		},
+		{
+			name:       "Ignored Alias In Capital Letters",
+			args:       args{"FROM golang:1.27.5 AS i__builder"},
+			wantVector: []string{},
+		},
+		{
+			name:       "Several Spaces",
+			args:       args{"FROM  golang:1.27.5   AS   builder "},
+			wantVector: []string{"golang:1.27.5"},
+		},
+		{
+			name:       "Platform",
+			args:       args{"FROM --platform=$BUILDPLATFORM golang:1.27.5 AS builder"},
+			wantVector: []string{"golang:1.27.5"},
+		},
+		{
+			name:       "Scratch Repo With Platform",
+			args:       args{"FROM --platform=linux/amd64 scratch"},
+			wantVector: []string{},
+		},
+		{
+			name:       "Registry",
+			args:       args{"FROM ghcr.io/foo/bar:1.2"},
+			wantVector: []string{"bar:1.2"},
+		},
+		{
+			name:       "Registry With Nested Repo",
+			args:       args{"FROM ghcr.io/foo/bar/goo:1.2"},
+			wantVector: []string{"goo:1.2"},
+		},
+		{
+			name:       "Registry With Port",
+			args:       args{"FROM localhost:5000/foo:1.2"},
+			wantVector: []string{"foo:1.2"},
+		},
+		{
+			name:       "Registry With Port And Without Version",
+			args:       args{"FROM localhost:5000/foo"},
+			wantVector: []string{"foo"},
+		},
+		{
+			name:       "Digest",
+			args:       args{"FROM golang@sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+			wantVector: []string{"golang"},
+		},
+		{
+			name:       "Version And Digest",
+			args:       args{"FROM golang:1.27.5-alpine3.23@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS builder"},
+			wantVector: []string{"golang:1.27.5", "alpine:3.23"},
+		},
+		{
+			name:       "All At Once",
+			args:       args{"FROM --platform=linux/amd64 localhost:5000/foo/bar:1.2-goo@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS builder"},
+			wantVector: []string{"bar:1.2", "goo"},
+		},
+		{
+			name:       "Missing Image",
+			args:       args{"FROM --platform=linux/amd64"},
+			wantVector: []string{},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
