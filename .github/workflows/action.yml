@@ -31,7 +31,7 @@ defaults:
 jobs:
   pins:
     name: Pins
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read # Check out the repository
@@ -150,7 +150,7 @@ jobs:
 
   images:
     name: Images
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions: {}
     services:
