@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,10 @@ import (
 
 // maxVectors is the number of distinct tag components up to which their combinations can be counted.
 const maxVectors = 62
+
+// shortPreRelease matches the pre-release versions that have no hyphen, e.g., 1.27rc1 of Go or 3.15.0b2 of Python.
+// They are no semantic versions.
+var shortPreRelease = regexp.MustCompile(`^v?\d+(\.\d+)*(a|b|alpha|beta|rc)\d+$`)
 
 // buildTag parses a semantic version with the given version digits. Optionally, prefix an alias tag.
 func (t Tuplip) buildTag(withBase bool, alias string, versionDigits ...uint64) string {
@@ -89,6 +94,17 @@ func (t Tuplip) splitVersion(requireSemver bool) func(ctx context.Context, input
 			return newTagSet(DockerLatestTag), nil
 		}
 		version, err := parse(versionText)
+		if err != nil && !requireSemver && shortPreRelease.MatchString(versionText) {
+			result := newTagSet()
+			result.preRelease = true
+			tag := strings.TrimPrefix(versionText, "v")
+			if withBase {
+				tag = alias + tag
+				result.alias = alias
+			}
+			result.add(tag)
+			return result, nil
+		}
 		if err != nil {
 			return tagSet{}, fmt.Errorf("the tag component '%s' has an invalid version: %w", inputTag, err)
 		}
