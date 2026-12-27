@@ -461,3 +461,31 @@ func TestVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	wantOut, _, err := runTuplip(t, "", "version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdOut, stdErr, err := runTuplip(t, "", "--version")
+	if err != nil {
+		t.Fatalf("tuplip --version error = %v, stderr:\n%v", err, stdErr)
+	}
+	if stdOut != wantOut {
+		t.Errorf("tuplip --version = %q, want %q", stdOut, wantOut)
+	}
+}
+
+func TestWithoutArguments(t *testing.T) {
+	_, wantErr, err := runTuplip(t, "", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdOut, stdErr, err := runTuplip(t, "")
+	if err != nil {
+		t.Fatalf("tuplip error = %v, stderr:\n%v", err, stdErr)
+	}
+	if stdOut != "" || stdErr != wantErr {
+		t.Errorf("tuplip = %q, %q, want the help %q", stdOut, stdErr, wantErr)
+	}
+}
