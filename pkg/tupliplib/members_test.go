@@ -221,6 +221,11 @@ func TestTuplip_splitVersion(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "Pre-Release Version Without Hyphen And Semver Required",
+			args:    args{inputTag: "golang:1.27rc1", requireSemver: true},
+			wantErr: true,
+		},
+		{
 			name: "Latest Root Version",
 			args: args{
 				inputTag: "_:latest",

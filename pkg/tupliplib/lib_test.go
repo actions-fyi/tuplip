@@ -225,6 +225,16 @@ func TestTuplipStream(t *testing.T) {
 			want:      []string{"go1.2.3-rc.1", "1-go1.2.3-rc.1", "1.0-go1.2.3-rc.1"},
 		},
 		{
+			name:      "Pre-Release Dependency Version Without Hyphen",
+			buildArgs: &args{input: []string{"_:1.0", "go:1.27rc1"}},
+			want:      []string{"go1.27rc1", "1-go1.27rc1", "1.0-go1.27rc1"},
+		},
+		{
+			name:      "Pre-Release Root Version Without Hyphen",
+			buildArgs: &args{input: []string{"_:v3.15.0b2", "slim"}},
+			want:      []string{"3.15.0b2", "3.15.0b2-slim"},
+		},
+		{
 			name:      "Filter Pre-Release Dependency Version",
 			buildArgs: &args{input: []string{"go:1.2.3-rc.1", "foo"}},
 			t:         Tuplip{Filter: []string{"go", "foo"}},

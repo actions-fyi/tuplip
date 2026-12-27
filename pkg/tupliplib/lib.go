@@ -71,7 +71,7 @@ func (t *Tuplip) FromFile(src string, overrideVersion string) (source *TuplipSou
 		return nil, err
 	}
 	unixLines := strings.ReplaceAll(string(content), "\r\n", "\n")
-	var lines = strings.Split(unixLines, "\n")
+	lines := resolveArguments(strings.Split(unixLines, "\n"), strings.TrimSpace(overrideVersion))
 	if overrideVersion != "" {
 		lines = append(lines, WildcardInstruction+strings.TrimSpace(overrideVersion))
 	}
