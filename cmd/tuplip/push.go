@@ -13,7 +13,7 @@ type pushCmd struct {
 	To struct {
 		fromRepositoryOption `embed:""`
 	} `cmd:"" help:"set a target repository (skippable)"`
-	// From command determines the source of the tag vectors.
+	// From command determines the source of the tag components.
 	From sourceOption `cmd:"" help:"push the image tags without tagging"`
 }
 

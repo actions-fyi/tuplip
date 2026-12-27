@@ -10,27 +10,22 @@ import (
 const HelpText = `
 tuplip generates and checks Docker tags in a transparent and convention-forming way.
 
-tuplip accepts three kinds of tag vectors (i.e., sub elements that define a tag) as the input,
-namely (unversioned) alias vectors, (versioned) dependency vectors, and one (versioned) root vector.
+Give tuplip the components of an image, and it generates the tags that the image should have.
+There are three kinds of tag components:
 
-The alias vector does not contain a version and is just passed as it. 
-It can be used to identify a feature or a branch of the Docker image.
+The product version is the version of what the image ships. It has '_' in place of a name, e.g., '_:1.2.3'.
+It always comes first in a tag. tuplip shortens it to '1', '1.2', and '1.2.3'.
 
-The dependency vector depicts the dependencies of the Docker image. All versioned sub layers, binaries, 
-and imports of the image can be depicted with their regarding semantic version variants.
-To let tuplip create all possible tuples for the semantic version of the dependency, 
-pass the tag vector alias colon-separated from the version. For example, 
-use 'alpine:3.8' to create the vector tuple 'alpine', 'alpine3',
-and 'alpine3.8' that are then further combined with the other given input vectors.
+A dependency is something that the image builds on, with its version, e.g., 'alpine:3.8'.
+tuplip shortens it to 'alpine', 'alpine3', and 'alpine3.8'.
 
-Root vectors are similar to the dependency vectors but they don't contain the alias prefix. 
-They are meant to be used for the core product that the Docker images represents. 
-The root vector is always ordered before the remaining elements. 
-A root vector is defined by setting '_' as the version alias (e.g., as in '_:1.0.0').
+An alias is a name without a version, e.g., 'slim'. It can stand for a feature or a branch of the image.
 
-The tag vectors are fetched from the cli standard input by default, either line-separated or separated by the given
-separator argument. Alternatively, in 'fromFile', a Dockerfile can be used instead of the standard input
-to parse its FROM instructions as vectors.
+tuplip combines the variants of all components with each other.
+
+Pass the components as arguments ('from _:1.2.3 alpine:3.8'), read them from the standard input ('from stdin'),
+separated by newlines or by the given separator, or read them from the FROM instructions of a Dockerfile
+('from file Dockerfile').
 
 For more information, visit the GitHub project https://github.com/actions-fyi/tuplip.`
 

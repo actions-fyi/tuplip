@@ -11,8 +11,8 @@ type findCmd struct {
 	In struct {
 		fromRepositoryOption `embed:""`
 	} `cmd:"" help:"set a target repository (skippable)"`
-	// From command determines the source of the tag vectors.
-	From fileOption `cmd:"" help:"determine the source of the tag vectors"`
+	// From command determines the source of the tag components.
+	From fileOption `cmd:"" help:"determine the source of the tag components"`
 }
 
 // run implements main.rootCmd.run by executing the find.

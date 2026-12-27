@@ -8,7 +8,7 @@ arch: ${ARCH}
 maintainer: actions-fyi releases <releases@actions.fyi>
 description: |-
   Convention-forming Docker tag generator and checker
-  tuplip builds Docker tags from versioned tag vectors or from the FROM
+  tuplip builds Docker tags from versioned tag components or from the FROM
   instructions of a Dockerfile, finds matching tags in a registry, and tags
   and pushes images with them.
 homepage: https://github.com/actions-fyi/tuplip
