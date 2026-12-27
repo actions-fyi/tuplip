@@ -2,29 +2,5 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>actions-fyi/.github"
-  ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "The tuplip release that action.yml installs, with the SHA-256 of each platform's archive",
-      "managerFilePatterns": [
-        "/^action\\.yml$/"
-      ],
-      "matchStrings": [
-        "(?:LINUX|DARWIN|WINDOWS)_(?:AMD64|ARM64): (?<currentValue>v[\\d.]+) (?<currentDigest>[a-f0-9]{64})"
-      ],
-      "datasourceTemplate": "github-release-attachments",
-      "depNameTemplate": "actions-fyi/tuplip",
-      "versioningTemplate": "semver"
-    }
-  ],
-  "packageRules": [
-    {
-      "description": "The Pins job of action.yml checks the signature of the release, and no ruleset requires it. So a human merges",
-      "matchDatasources": [
-        "github-release-attachments"
-      ],
-      "automerge": false
-    }
   ]
 }
