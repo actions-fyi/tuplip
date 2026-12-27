@@ -358,6 +358,7 @@ dep
 A pre-release version is not shortened, and it is part of every tag.
 That way, a release candidate never replaces the tags of a stable release.
 Only `--add-latest` still adds the `latest` tag.
+This also applies to versions such as `1.27rc1` or `3.15.0b2`, which Go and Python use.
 
 #### Example
 
@@ -427,6 +428,10 @@ Everything after the first hyphen of a full version is its pre-release, e.g., `r
 The target repository will be derived (e.g, the one to check using the `find` command)
 from the `ARG` instruction that is called `REPOSITORY`.
 If no target repository is required, simply remove the respective `ARG` instruction.
+
+As in Docker, the values can be in quotes, and `ARG` instructions in front of the first `FROM` instruction are variables for all of them.
+That means, `ARG GO=1.27` and `FROM golang:$GO` return the component `golang:1.27`. The notations `${GO}`, `${GO:-1.27}`, and `${GO:+1.27}` work as well.
+The `--root-version` flag also changes the variable `VERSION`. Other build arguments can't be passed to tuplip, so these variables need a default value.
 
 #### Versioned FROM Instructions
 

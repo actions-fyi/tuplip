@@ -90,16 +90,15 @@ func splitFromInstruction(inst string) (repo string, version string, alias strin
 // If remove is true, the instruction will be removed instead of transformed.
 func transformRootVersion(remove bool) func(inst string) string {
 	return func(inst string) string {
-		if hasPrefix(VersionInstruction)(inst) {
-			if remove {
-				return ""
-			}
-			version := strings.TrimSpace(
-				strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(inst, VersionInstruction)), ArgEquation),
-			)
-			return WildcardInstruction + version
+		version, ok := strings.CutPrefix(inst, VersionInstruction+ArgEquation)
+		if !ok {
+			return inst
 		}
-		return inst
+		version = strings.TrimSpace(version)
+		if remove || version == "" {
+			return ""
+		}
+		return WildcardInstruction + version
 	}
 }
 
@@ -161,13 +160,11 @@ func startsWithName(part string) bool {
 func findRepository(lines []string) (repository string, err error) {
 	var hasVectors bool
 	for _, l := range lines {
-		if hasPrefix(DockerArgInstruction + Space + VersionArg)(l) {
+		if hasPrefix(VersionInstruction + ArgEquation)(l) {
 			hasVectors = true
 		}
-		if hasPrefix(RepositoryInstruction)(l) {
-			repository = strings.TrimSpace(
-				strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(l, RepositoryInstruction)), ArgEquation),
-			)
+		if value, ok := strings.CutPrefix(l, RepositoryInstruction+ArgEquation); ok {
+			repository = strings.TrimSpace(value)
 		}
 		if hasPrefix(DockerFromInstruction)(l) {
 			hasVectors = true
