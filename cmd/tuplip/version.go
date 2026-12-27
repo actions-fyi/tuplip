@@ -43,6 +43,23 @@ func init() {
 
 // Run prints the app version.
 func (s *versionCmd) Run(*kong.Context) error {
+	return printVersion()
+}
+
+// versionFlag is the flag that does the same as the version command.
+type versionFlag bool
+
+// BeforeReset prints the app version and exits, so that no command is required.
+func (versionFlag) BeforeReset(app *kong.Kong) error {
+	if err := printVersion(); err != nil {
+		return err
+	}
+	app.Exit(0)
+	return nil
+}
+
+// printVersion writes the app version to the stdout.
+func printVersion() error {
 	_, err := fmt.Printf(VersionMsg, version, runtime.Version(), runtime.Compiler, runtime.GOOS, runtime.GOARCH, commit)
 	return err
 }

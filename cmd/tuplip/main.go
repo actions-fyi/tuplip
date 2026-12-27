@@ -27,10 +27,16 @@ var cli struct {
 	Find findCmd `cmd:"" help:"find the most appropriate Docker tag in the given repository"`
 	// Verbose mode enables detailed logging messages.
 	Verbose bool `short:"v" help:"print detailed logging messages"`
+	// ShowVersion prints the same as the version command.
+	ShowVersion versionFlag `name:"version" help:"display the app version"`
 }
 
 // main builds a command factory and starts it for the binary.
 func main() {
+	// Without arguments, tuplip shows its help and succeeds, like most commands. The validation of winget relies on it.
+	if len(os.Args) < 2 {
+		os.Args = append(os.Args, "--help")
+	}
 	ctx := kong.Parse(&cli,
 		kong.Writers(os.Stderr, os.Stderr),
 		kong.Name("tuplip"),

@@ -10,6 +10,8 @@
     <SummaryInformation Description="Docker tag generator and checker" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of tuplip is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <!-- Registers the folder as the install location, which Windows Installer leaves empty. -->
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="tuplip" />
