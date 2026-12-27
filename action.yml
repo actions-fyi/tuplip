@@ -147,7 +147,8 @@ runs:
         fi
         mkdir "$work/bin"
         if [[ "$extension" == zip ]]; then
-          unzip -q "$work/$name" "$binary" -d "$work/bin"
+          # The tar of Windows unpacks zip files. The one of Git Bash doesn't, and there is no unzip.
+          "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$work/$name")" -C "$(cygpath -w "$work/bin")" "$binary"
         else
           tar -xzf "$work/$name" -C "$work/bin" "./$binary"
         fi

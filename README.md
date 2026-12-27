@@ -177,7 +177,7 @@ The leading `v` of the Git tag is left out of the image tags. A [pre-release](#p
 
 #### Tagging and pushing an existing image
 
-`docker/build-push-action` needs BuildKit, which doesn't build Windows images on GitHub's runners.
+`docker/build-push-action` builds with BuildKit, whose [support for Windows images](https://github.com/moby/buildkit/blob/master/docs/windows.md) is experimental.
 The commands `tag` and `push` work with any image that is already on the runner, however it was built:
 
 ```yaml
