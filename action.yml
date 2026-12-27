@@ -1,0 +1,247 @@
+name: tuplip
+description: >-
+  Generates every tag that a Docker image should have from its version, its base image and its
+  features, and applies or pushes them.
+author: actions-fyi
+branding:
+  icon: tag
+  color: blue
+# Installs the tuplip release pinned below, and runs one of its commands. The inputs have the names
+# of tuplip's own arguments and flags; see the README for what they do.
+#
+# - Pin: the version and the SHA-256 of each platform's archive are part of this file, so a version
+#   of the action always runs the same binaries. An archive with another sum is never unpacked.
+#   The signature of the release is checked when the pin changes, by .github/workflows/action.yml,
+#   and not on each run.
+# - The pinned release is older than the version of the action itself: the sums of a release are
+#   only known after its tag, and the tag already contains this file.
+# - Cache: the archive is kept in the runner's tool cache. There it serves later steps of the job,
+#   and on a self-hosted runner later jobs. Its sum is checked again each time.
+# - The inputs reach the scripts through the environment, never by interpolation.
+inputs:
+  command:
+    description: >-
+      build, to only output the tags; tag, to give them to an image on the runner; or push, to push
+      them as well.
+    required: false
+    default: build
+  source-image:
+    description: >-
+      The image on the runner that receives the tags, for tag and push. Without it, push expects
+      that the image already has them.
+    required: false
+    default: ''
+  repository:
+    description: >-
+      The image repository, such as ghcr.io/acme/app. Without it, the REPOSITORY argument of the
+      Dockerfile is used, if there is one.
+    required: false
+    default: ''
+  components:
+    description: >-
+      The tag components, one per line, such as _:1.2.3, alpine:3.22 or slim. Either this or
+      dockerfile is required.
+    required: false
+    default: ''
+  dockerfile:
+    description: The path of a Dockerfile to read the tag components from, instead of components.
+    required: false
+    default: ''
+  root-version:
+    description: The product version, instead of the VERSION argument of the Dockerfile.
+    required: false
+    default: ''
+  add-latest:
+    description: Whether to add the latest tag.
+    required: false
+    default: 'false'
+  exclusive-latest:
+    description: Whether latest becomes the only tag if it is the product version.
+    required: false
+    default: 'false'
+  exclude-major:
+    description: Whether to leave out the major versions, such as go1 for go:1.2.3.
+    required: false
+    default: 'false'
+  exclude-minor:
+    description: Whether to leave out the minor versions, such as go1.2 for go:1.2.3.
+    required: false
+    default: 'false'
+  exclude-base:
+    description: Whether to leave out the names without a version, such as go for go:1.2.3.
+    required: false
+    default: 'false'
+  filter:
+    description: The tag components that every tag must contain, separated by commas.
+    required: false
+    default: ''
+  check-semver:
+    description: Whether to fail if a version lacks its major, minor or patch number.
+    required: false
+    default: 'false'
+  straight:
+    description: Whether tag and push use the components as tags, without combining them.
+    required: false
+    default: 'false'
+outputs:
+  tags:
+    description: >-
+      The tags, one per line, including the repository. They fit the tags input of
+      docker/build-push-action.
+    value: ${{ steps.run.outputs.tags }}
+runs:
+  using: composite
+  steps:
+    - name: Install tuplip
+      id: install
+      shell: bash
+      env:
+        # The release and the SHA-256 of its archive. Renovate updates all of them together.
+        LINUX_AMD64: v0.5.2 5464806a90e8ac514ec580155db0d345d6e1236c66143dbde25e5de40bc5c1ad
+        LINUX_ARM64: v0.5.2 19684a91faf09c891836afe2b36142e79199c836fdf260937292eeb849062b3a
+        DARWIN_ARM64: v0.5.2 1fef76f752696090f0ceafdd4cc845786094d8a4e8adb62756fddef2d7f5ca1b
+        WINDOWS_AMD64: v0.5.2 97a8b8aa494ab7f31c1607b1bac13770e1faee668f42057d40c394b8ad282bc6
+        WINDOWS_ARM64: v0.5.2 221b0089892992cf9f1b9adce9445179d085dd12eefc78b735424cb36a027c6a
+      run: | # zizmor: ignore[github-env] only adds the directory of the verified binary
+        fail() {
+          echo "::error::$1"
+          exit 1
+        }
+        # Not every version of macOS has sha256sum.
+        sha256() {
+          if command -v sha256sum > /dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi \
+            | cut -d ' ' -f 1
+        }
+        extension=tar.gz
+        binary=tuplip
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) platform=linux_amd64 pin="$LINUX_AMD64" ;;
+          Linux-ARM64) platform=linux_arm64 pin="$LINUX_ARM64" ;;
+          macOS-ARM64) platform=darwin_arm64 pin="$DARWIN_ARM64" ;;
+          Windows-X64) platform=windows_amd64 pin="$WINDOWS_AMD64" extension=zip binary=tuplip.exe ;;
+          Windows-ARM64) platform=windows_arm64 pin="$WINDOWS_ARM64" extension=zip binary=tuplip.exe ;;
+          *) fail "tuplip has no release for $RUNNER_OS on $RUNNER_ARCH." ;;
+        esac
+        read -r version digest <<< "$pin"
+        temp="$RUNNER_TEMP"
+        cache="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}"
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          temp="$(cygpath -u "$temp")"
+          cache="$(cygpath -u "$cache")"
+        fi
+        name="tuplip_${version#v}_$platform.$extension"
+        cached="$cache/tuplip/${version#v}/$name"
+        work="$(mktemp -d "$temp/tuplip.XXXXXX")"
+        # The copy is what gets checked and unpacked, so nothing can change it in between.
+        if ! cp "$cached" "$work/$name" 2> /dev/null || [[ "$(sha256 "$work/$name")" != "$digest" ]]; then
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 20 \
+            -o "$work/$name" "https://github.com/actions-fyi/tuplip/releases/download/$version/$name" \
+            || fail "Couldn't download $name of tuplip $version."
+          actual="$(sha256 "$work/$name")"
+          [[ "$actual" == "$digest" ]] \
+            || fail "The SHA-256 of $name is $actual, but the action expects $digest."
+          # Moved into place, so that a parallel job never reads a partial file. A tool cache that
+          # can't be written only costs the next step a download.
+          { mkdir -p "${cached%/*}" && cp "$work/$name" "$cached.$$" && mv -f "$cached.$$" "$cached"; } 2> /dev/null \
+            || echo "::debug::The tool cache $cache can't be written."
+        fi
+        mkdir "$work/bin"
+        if [[ "$extension" == zip ]]; then
+          unzip -q "$work/$name" "$binary" -d "$work/bin"
+        else
+          tar -xzf "$work/$name" -C "$work/bin" "./$binary"
+        fi
+        directory="$work/bin"
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          directory="$(cygpath -w "$directory")"
+        fi
+        echo "$directory" >> "$GITHUB_PATH"
+        echo "binary=$work/bin/$binary" >> "$GITHUB_OUTPUT"
+        echo "Installed tuplip $version."
+    - name: Run tuplip
+      id: run
+      shell: bash
+      env:
+        TUPLIP: ${{ steps.install.outputs.binary }}
+        COMMAND: ${{ inputs.command }}
+        SOURCE_IMAGE: ${{ inputs.source-image }}
+        REPOSITORY: ${{ inputs.repository }}
+        COMPONENTS: ${{ inputs.components }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        ROOT_VERSION: ${{ inputs.root-version }}
+        ADD_LATEST: ${{ inputs.add-latest }}
+        EXCLUSIVE_LATEST: ${{ inputs.exclusive-latest }}
+        EXCLUDE_MAJOR: ${{ inputs.exclude-major }}
+        EXCLUDE_MINOR: ${{ inputs.exclude-minor }}
+        EXCLUDE_BASE: ${{ inputs.exclude-base }}
+        FILTER: ${{ inputs.filter }}
+        CHECK_SEMVER: ${{ inputs.check-semver }}
+        STRAIGHT: ${{ inputs.straight }}
+        # Keeps Git Bash on Windows from rewriting arguments that look like paths.
+        MSYS_NO_PATHCONV: '1'
+      run: |
+        fail() {
+          echo "::error::$1"
+          exit 1
+        }
+        case "$COMMAND" in
+          build)
+            [[ -z "$SOURCE_IMAGE" ]] || fail "The source-image input needs the command tag or push."
+            [[ "$STRAIGHT" != true ]] || fail "The straight input needs the command tag or push."
+            ;;
+          tag) [[ -n "$SOURCE_IMAGE" ]] || fail "The command tag needs the source-image input." ;;
+          push) ;;
+          *) fail "The command input must be build, tag or push." ;;
+        esac
+        if [[ -n "$DOCKERFILE" ]]; then
+          [[ -z "${COMPONENTS//[[:space:]]/}" ]] || fail "Set either components or dockerfile, not both."
+          [[ -f "$DOCKERFILE" ]] || fail "The dockerfile input names no file. Is the repository checked out?"
+        else
+          [[ -n "${COMPONENTS//[[:space:]]/}" ]] || fail "Set the components or the dockerfile input."
+          [[ -z "$ROOT_VERSION" ]] \
+            || fail "The root-version input needs the dockerfile input. Add _:<version> to the components instead."
+        fi
+        [[ "$SOURCE_IMAGE" != -* && "$REPOSITORY" != -* && "$DOCKERFILE" != -* ]] \
+          || fail "The source-image, repository and dockerfile inputs can't start with a hyphen."
+
+        arguments=("$COMMAND")
+        [[ -z "$SOURCE_IMAGE" ]] || arguments+=("$SOURCE_IMAGE")
+        [[ -z "$REPOSITORY" ]] || arguments+=(to "$REPOSITORY")
+        if [[ -n "$DOCKERFILE" ]]; then
+          arguments+=(from file "$DOCKERFILE")
+          [[ -z "$ROOT_VERSION" ]] || arguments+=("--root-version=$ROOT_VERSION")
+        else
+          # Through the standard input, where a component can't be taken for a flag or a command.
+          arguments+=(from stdin)
+        fi
+        [[ -z "$FILTER" ]] || arguments+=("--filter=$FILTER")
+        flag() {
+          case "$2" in
+            true) arguments+=("--$1") ;;
+            false | '') ;;
+            *) fail "The $1 input must be true or false." ;;
+          esac
+        }
+        flag add-latest "$ADD_LATEST"
+        flag exclusive-latest "$EXCLUSIVE_LATEST"
+        flag exclude-major "$EXCLUDE_MAJOR"
+        flag exclude-minor "$EXCLUDE_MINOR"
+        flag exclude-base "$EXCLUDE_BASE"
+        flag check-semver "$CHECK_SEMVER"
+        flag straight "$STRAIGHT"
+        # tag and push only print the tags when they are verbose.
+        [[ "$COMMAND" == build ]] || arguments+=(--verbose)
+
+        # tuplip also reads the repository from this variable, but here, only the input counts.
+        unset DOCKER_REPOSITORY
+        tags="$("$TUPLIP" "${arguments[@]}" <<< "$COMPONENTS")" \
+          || fail "tuplip $COMMAND failed. The lines above say why."
+        [[ -n "$tags" ]] || fail "No tags are left. Does the filter input match the components?"
+        echo "$tags"
+        # A tag component is free text, so the output ends with a delimiter that none can contain.
+        delimiter="tags_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        {
+          echo "tags<<$delimiter"
+          echo "$tags"
+          echo "$delimiter"
+        } >> "$GITHUB_OUTPUT"
