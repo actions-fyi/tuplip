@@ -450,6 +450,7 @@ will return the component `golang:1.27`.
 Images whose tag has several components will be interpreted correctly.
 That means, `FROM golang:1.11.0-alpine3.8 AS builder` for instance,
 will return the components `golang:1.11.0` and `alpine:3.8`.
+A tag that starts with a name has no version of the image itself. That means, `FROM golang:alpine3.8` will return the components `golang` and `alpine:3.8`.
 
 #### Ignored Instructions
 

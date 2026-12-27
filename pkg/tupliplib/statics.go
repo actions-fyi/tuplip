@@ -7,6 +7,7 @@ import (
 	"math/bits"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/blang/semver/v4"
 )
@@ -125,24 +126,34 @@ func toTagVector(inst string) (vector []string) {
 		firstVector = repository[strings.LastIndex(repository, RepositorySeparator)+1:]
 	}
 	parts := strings.Split(version, DockerTagSeparator)
-	firstVersion := parts[0]
-	if firstVersion != "" {
-		firstVector = strings.Join([]string{firstVector, parts[0]}, VersionSeparator)
-	}
-	vector = append(vector, firstVector)
-	if len(parts) > 1 {
-		for _, p := range parts[1:] {
-			if strings.ContainsAny(p, VersionChars) {
-				versionIndex := strings.IndexAny(p, VersionChars)
-				partSlice := []rune(p)
-				partVector := string(partSlice[:versionIndex]) + VersionSeparator + string(partSlice[versionIndex:])
-				vector = append(vector, partVector)
-			} else {
-				vector = append(vector, p)
-			}
+	if repository != WildcardDependency && startsWithName(parts[0]) {
+		// The image has no version of its own, e.g., golang:alpine.
+		vector = append(vector, firstVector)
+	} else {
+		if parts[0] != "" {
+			firstVector = strings.Join([]string{firstVector, parts[0]}, VersionSeparator)
 		}
+		vector = append(vector, firstVector)
+		parts = parts[1:]
+	}
+	for _, p := range parts {
+		// A part without a name, e.g., the date in bookworm-20240605, stays as it is.
+		if versionIndex := strings.IndexAny(p, VersionChars); versionIndex > 0 {
+			p = p[:versionIndex] + VersionSeparator + p[versionIndex:]
+		}
+		vector = append(vector, p)
 	}
 	return
+}
+
+// startsWithName marks if the first part of a Docker tag is the name of another tag component, e.g., alpine3.8.
+// Versions such as v1.0, the latest tag, and variables such as $VERSION are no names.
+func startsWithName(part string) bool {
+	if part == "" || part == DockerLatestTag || !unicode.IsLetter(rune(part[0])) {
+		return false
+	}
+	_, err := semver.ParseTolerant(part)
+	return err != nil
 }
 
 // findRepository checks if the given Dockerfile lines are from a valid Dockerfile and returns the REPOSITORY ARG

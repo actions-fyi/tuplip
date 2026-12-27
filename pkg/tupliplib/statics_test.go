@@ -296,6 +296,46 @@ func Test_toTagVector(t *testing.T) {
 			wantVector: []string{"bar:1.2", "goo"},
 		},
 		{
+			name:       "Name Instead Of Version",
+			args:       args{"FROM golang:alpine"},
+			wantVector: []string{"golang", "alpine"},
+		},
+		{
+			name:       "Name With Version Instead Of Version",
+			args:       args{"FROM golang:alpine3.23 AS builder"},
+			wantVector: []string{"golang", "alpine:3.23"},
+		},
+		{
+			name:       "Several Names Instead Of Version",
+			args:       args{"FROM node:lts-alpine3.23-slim"},
+			wantVector: []string{"node", "lts", "alpine:3.23", "slim"},
+		},
+		{
+			name:       "Latest",
+			args:       args{"FROM golang:latest"},
+			wantVector: []string{"golang:latest"},
+		},
+		{
+			name:       "Version With Prefix",
+			args:       args{"FROM golang:v1.27-alpine"},
+			wantVector: []string{"golang:v1.27", "alpine"},
+		},
+		{
+			name:       "Name And Date Instead Of Version",
+			args:       args{"FROM debian:bookworm-20240605"},
+			wantVector: []string{"debian", "bookworm", "20240605"},
+		},
+		{
+			name:       "Variable",
+			args:       args{"FROM golang:$VERSION"},
+			wantVector: []string{"golang:$VERSION"},
+		},
+		{
+			name:       "Wildcard Repo With Name",
+			args:       args{"FROM _:alpine"},
+			wantVector: []string{"_:alpine"},
+		},
+		{
 			name:       "Missing Image",
 			args:       args{"FROM --platform=linux/amd64"},
 			wantVector: []string{},
