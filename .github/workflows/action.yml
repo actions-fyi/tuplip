@@ -1,0 +1,235 @@
+name: Test Action
+# Tests the composite action of action.yml. This is no required check, so the changes it doesn't run
+# on aren't held back.
+#
+# - Pins compares the versions and the sums in action.yml with the checksums of the release, whose
+#   signature must be from the organization's release key. The action itself only checks the sums.
+# - Build generates tags on every platform that the action supports.
+# - Images tags and pushes an image on Linux, to a registry in the job.
+# - Windows Images tags an image that a plain docker build made on Windows.
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - .github/workflows/action.yml
+  push:
+    branches: [main]
+    paths:
+      - action.yml
+      - .github/workflows/action.yml
+
+permissions: {}
+
+concurrency:
+  group: action-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pins:
+    name: Pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # Check out the repository
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify Pins
+        env:
+          # The release key of https://github.com/actions-fyi/.github/blob/main/SECURITY.md
+          FINGERPRINT: 104CFF17376EC4CDFC797E1A93C2981685216DBF
+        run: |
+          fail() {
+            echo "::error file=action.yml::$1"
+            exit 1
+          }
+          mapfile -t pins < <(sed -nE 's/^ +((LINUX|DARWIN|WINDOWS)_(AMD64|ARM64)): (v[0-9.]+) ([0-9a-f]{64})$/\1 \4 \5/p' action.yml)
+          (( ${#pins[@]} == 5 )) || fail "Found ${#pins[@]} pins instead of 5."
+          read -r _ version _ <<< "${pins[0]}"
+          cd "$(mktemp -d)"
+          sums="tuplip_${version#v}_SHA256SUMS"
+          curl -fsSL --retry 3 --remote-name-all \
+            https://raw.githubusercontent.com/actions-fyi/.github/main/KEYS.asc \
+            "https://github.com/actions-fyi/tuplip/releases/download/$version/$sums" \
+            "https://github.com/actions-fyi/tuplip/releases/download/$version/$sums.asc"
+          gpg --quiet --import KEYS.asc
+          gpg --status-fd 1 --verify "$sums.asc" "$sums" > status || fail "The signature of $sums is invalid."
+          grep -q "^\[GNUPG:\] VALIDSIG .*$FINGERPRINT\$" status || fail "$sums is signed by another key."
+          for pin in "${pins[@]}"; do
+            read -r platform pinned digest <<< "$pin"
+            [[ "$pinned" == "$version" ]] || fail "$platform is pinned to $pinned, but others to $version."
+            extension=tar.gz
+            [[ "$platform" != WINDOWS_* ]] || extension=zip
+            name="tuplip_${version#v}_${platform,,}.$extension"
+            grep -qxF "$digest  $name" "$sums" || fail "The SHA-256 of $name isn't the one of the release."
+          done
+          echo "The ${#pins[@]} pins match the signed checksums of $version."
+
+  build:
+    name: Build (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # Check out the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - windows-2025
+          - windows-11-arm
+          - macos-15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # EOF is a valid tag component, and must not end the output early.
+      - name: Build from Components
+        id: components
+        uses: $/
+        with:
+          repository: ghcr.io/acme/app
+          components: |
+            _:v1.2.3
+            alpine:3.22
+            EOF
+          filter: EOF
+          exclude-major: true
+          exclude-base: true
+      - name: Build from Dockerfile
+        id: dockerfile
+        uses: $/
+        with:
+          dockerfile: test/WithRepository.Dockerfile
+          root-version: 3.0.0
+          filter: docker,foo,golang
+          exclude-major: true
+          exclude-minor: true
+      # The binary is also on the PATH.
+      - name: Check Tags
+        env:
+          COMPONENTS: ${{ steps.components.outputs.tags }}
+          EXPECTED_COMPONENTS: |-
+            ghcr.io/acme/app:EOF
+            ghcr.io/acme/app:1.2-EOF
+            ghcr.io/acme/app:1.2.3-EOF
+            ghcr.io/acme/app:EOF-alpine3.22
+            ghcr.io/acme/app:1.2-EOF-alpine3.22
+            ghcr.io/acme/app:1.2.3-EOF-alpine3.22
+          DOCKERFILE: ${{ steps.dockerfile.outputs.tags }}
+          EXPECTED_DOCKERFILE: |-
+            gofunky/ignore:docker-foo-golang
+            gofunky/ignore:docker-foo-golang1.11.4
+            gofunky/ignore:docker18.9.0-foo-golang
+            gofunky/ignore:docker18.9.0-foo-golang1.11.4
+            gofunky/ignore:3.0.0-docker-foo-golang
+            gofunky/ignore:3.0.0-docker-foo-golang1.11.4
+            gofunky/ignore:3.0.0-docker18.9.0-foo-golang
+            gofunky/ignore:3.0.0-docker18.9.0-foo-golang1.11.4
+        run: |
+          diff <(echo "$EXPECTED_COMPONENTS") <(echo "$COMPONENTS")
+          diff <(echo "$EXPECTED_DOCKERFILE") <(echo "$DOCKERFILE")
+          tuplip --version
+      - name: Build without Components
+        id: invalid
+        continue-on-error: true
+        uses: $/
+      - name: Check Failure
+        env:
+          OUTCOME: ${{ steps.invalid.outcome }}
+        run: |
+          [[ "$OUTCOME" == failure ]]
+
+  images:
+    name: Images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    services:
+      registry:
+        image: registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
+        ports:
+          - 5000:5000
+    steps:
+      - name: Build Image
+        run: |
+          printf 'FROM scratch\nLABEL test=tuplip\n' | docker build --tag built -
+      - name: Tag
+        uses: $/
+        with:
+          command: tag
+          source-image: built
+          repository: localhost:5000/acme/app
+          components: _:1.2
+      - name: Push without Source Image
+        uses: $/
+        with:
+          command: push
+          repository: localhost:5000/acme/app
+          components: _:1.2
+      - name: Push
+        id: push
+        uses: $/
+        with:
+          command: push
+          source-image: built
+          repository: localhost:5000/acme/app
+          components: |
+            _:2.0
+            slim
+          add-latest: true
+      - name: Push Straight
+        uses: $/
+        with:
+          command: push
+          source-image: built
+          repository: localhost:5000/acme/app
+          components: nightly
+          straight: true
+      - name: Check Registry
+        env:
+          TAGS: ${{ steps.push.outputs.tags }}
+          EXPECTED_TAGS: |-
+            localhost:5000/acme/app:2
+            localhost:5000/acme/app:2.0
+            localhost:5000/acme/app:slim
+            localhost:5000/acme/app:2-slim
+            localhost:5000/acme/app:2.0-slim
+            localhost:5000/acme/app:latest
+        run: |
+          diff <(sort <<< "$EXPECTED_TAGS") <(sort <<< "$TAGS")
+          pushed="$(curl -fsS http://localhost:5000/v2/acme/app/tags/list | jq -r '.tags | sort | join(" ")')"
+          echo "$pushed"
+          [[ "$pushed" == "1 1.2 2 2-slim 2.0 2.0-slim latest nightly slim" ]]
+
+  windows-images:
+    name: Windows Images
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - name: Build Image
+        run: |
+          printf 'FROM mcr.microsoft.com/windows/nanoserver:ltsc2025\nLABEL test=tuplip\n' > "$RUNNER_TEMP/Dockerfile"
+          docker build --tag built - < "$RUNNER_TEMP/Dockerfile"
+      - name: Tag
+        uses: $/
+        with:
+          command: tag
+          source-image: built
+          repository: ghcr.io/acme/app
+          components: |
+            _:1.2
+            windowsservercore:ltsc2025
+          straight: true
+      - name: Check Images
+        run: |
+          docker image inspect ghcr.io/acme/app:1.2 ghcr.io/acme/app:windowsservercoreltsc2025 > /dev/null

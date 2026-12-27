@@ -138,7 +138,9 @@ tag
 
 ### Using GitHub Actions
 
-[docker/build-push-action](https://github.com/docker/build-push-action) accepts one tag per line, so it can take the output of `tuplip build` as its `tags`.
+This repository is also a GitHub Action. It installs tuplip and runs `build`, `tag`, or `push`, on Linux, Windows, and Macs with Apple silicon.
+
+[docker/build-push-action](https://github.com/docker/build-push-action) accepts one tag per line, so it can take the `tags` output of the action.
 This workflow builds and pushes an image with all of its tags when a Git tag such as `v1.2.3` is pushed:
 
 ```yaml
@@ -154,14 +156,12 @@ jobs:
       packages: write
     steps:
       - id: tuplip
-        env:
-          VERSION: ${{ github.ref_name }}
-        run: |
-          {
-            echo "tags<<EOF"
-            docker run --rm ghcr.io/actions-fyi/tuplip/tuplip:v0.5.1 build to ghcr.io/acme/app from "_:$VERSION" alpine
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
+        uses: actions-fyi/tuplip@v0.6.0
+        with:
+          repository: ghcr.io/acme/app
+          components: |
+            _:${{ github.ref_name }}
+            alpine
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -174,6 +174,56 @@ jobs:
 ```
 
 The leading `v` of the Git tag is left out of the image tags. A [pre-release](#pre-release-versions) such as `v1.3.0-rc.1` doesn't replace the tags of a stable release.
+
+#### Tagging and pushing an existing image
+
+`docker/build-push-action` builds with BuildKit, whose [support for Windows images](https://github.com/moby/buildkit/blob/master/docs/windows.md) is experimental.
+The commands `tag` and `push` work with any image that is already on the runner, however it was built:
+
+```yaml
+jobs:
+  image:
+    runs-on: windows-2025
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag app .
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions-fyi/tuplip@v0.6.0
+        with:
+          command: push
+          source-image: app
+          repository: ghcr.io/acme/app
+          components: |
+            _:${{ github.ref_name }}
+            windowsservercore:ltsc2025
+```
+
+An image for several platforms can't be tagged this way, because Docker pushes only the one on the runner. Use the output of `build` for it.
+
+#### Inputs
+
+| Input | Description |
+|---|---|
+| `command` | `build` (default), `tag`, or `push` |
+| `source-image` | The image on the runner that receives the tags. `tag` requires it. Without it, `push` expects that the image already has them. |
+| `repository` | The image repository, e.g., `ghcr.io/acme/app` |
+| `components` | The [tag components](#tag-components), one per line |
+| `dockerfile` | A [Dockerfile](#from-dockerfile) to read the tag components from, instead of `components` |
+| `root-version` | The product version, instead of the one in the Dockerfile |
+| `add-latest`, `exclusive-latest`, `exclude-major`, `exclude-minor`, `exclude-base`, `check-semver`, `straight` | `true` sets the [flag](#flags) of the same name |
+| `filter` | The value of the [filter](#filter) flag |
+
+The output `tags` holds the tags, one per line. Later steps of the job can also call `tuplip` themselves, e.g., for `tuplip find`.
+
+Each version of the action installs a fixed release of tuplip, and checks its SHA-256.
+That release is older than the action itself. It's named in [action.yml](action.yml).
 
 ## Commands
 

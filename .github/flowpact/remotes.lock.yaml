@@ -474,3 +474,46 @@ remotes:
       workflows:
         contents: read
         id-token: write
+  actions/checkout@v7.0.1:
+    sha: 3d3c42e5aac5ba805825da76410c181273ba90b1
+    kind: action
+    using: node24
+    inputs:
+      repository:
+        default: ${{ github.repository }}
+      ref: {}
+      token:
+        default: ${{ github.token }}
+      ssh-key: {}
+      ssh-known-hosts: {}
+      ssh-strict:
+        default: true
+      ssh-user:
+        default: git
+      persist-credentials:
+        default: true
+      path: {}
+      clean:
+        default: true
+      filter: {}
+      sparse-checkout: {}
+      sparse-checkout-cone-mode:
+        default: true
+      fetch-depth:
+        default: 1
+      fetch-tags:
+        default: false
+      show-progress:
+        default: true
+      lfs:
+        default: false
+      submodules:
+        default: false
+      set-safe-directory:
+        default: true
+      github-server-url: {}
+      allow-unsafe-pr-checkout:
+        default: false
+    outputs:
+      - ref
+      - commit
