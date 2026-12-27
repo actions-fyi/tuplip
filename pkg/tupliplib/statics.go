@@ -7,6 +7,7 @@ import (
 	"math/bits"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/blang/semver/v4"
 )
@@ -62,16 +63,24 @@ func withoutWildcard(input string) string {
 }
 
 // splitFromInstruction splits up a FROM instruction to the repository, the tag, and the alias.
+// Flags such as --platform and the digest of the image are left out.
 func splitFromInstruction(inst string) (repo string, version string, alias string) {
-	withoutFrom := withoutFrom(inst)
-	aliasTuple := strings.SplitN(withoutFrom, DockerAs, 2)
-	if len(aliasTuple) > 1 {
-		alias = strings.TrimSpace(aliasTuple[1])
+	fields := strings.Fields(withoutFrom(inst))
+	for len(fields) > 0 && strings.HasPrefix(fields[0], dockerFlagPrefix) {
+		fields = fields[1:]
 	}
-	repoTuple := strings.SplitN(aliasTuple[0], VersionSeparator, 2)
-	repo = strings.TrimSpace(repoTuple[0])
-	if len(repoTuple) > 1 {
-		version = strings.TrimSpace(repoTuple[1])
+	if len(fields) == 0 {
+		return
+	}
+	// Dockerfile keywords are not case-sensitive.
+	if len(fields) > 2 && strings.EqualFold(fields[1], strings.TrimSpace(DockerAs)) {
+		alias = fields[2]
+	}
+	repo, _, _ = strings.Cut(fields[0], digestSeparator)
+	// A colon in front of the last slash belongs to the port of the registry.
+	name := strings.LastIndex(repo, RepositorySeparator) + 1
+	if tag := strings.Index(repo[name:], VersionSeparator); tag >= 0 {
+		repo, version = repo[:name+tag], repo[name+tag+1:]
 	}
 	return
 }
@@ -97,11 +106,11 @@ func transformRootVersion(remove bool) func(inst string) string {
 // toTagVector converts the given FROM instruction to a tag component.
 func toTagVector(inst string) (vector []string) {
 	vector = make([]string, 0)
-	if inst == ScratchInstruction {
-		return
-	}
 	var firstVector string
 	repository, version, alias := splitFromInstruction(inst)
+	if repository == "" || repository == DockerScratch && version == "" && alias == "" {
+		return
+	}
 	if repository == WildcardDependency {
 		// The suffix of a full root version is its pre-release, e.g., 1.0.0-rc.1, and not another tag component.
 		if _, err := semver.ParseTolerant(version); err == nil {
@@ -113,32 +122,38 @@ func toTagVector(inst string) (vector []string) {
 	} else if repository == DockerScratch && alias != "" {
 		firstVector = alias
 	} else {
-		repoParts := strings.SplitN(repository, RepositorySeparator, 2)
-		if len(repoParts) > 1 {
-			firstVector = repoParts[1]
-		} else {
-			firstVector = repoParts[0]
-		}
+		// Neither the registry nor the organization is part of the alias.
+		firstVector = repository[strings.LastIndex(repository, RepositorySeparator)+1:]
 	}
 	parts := strings.Split(version, DockerTagSeparator)
-	firstVersion := parts[0]
-	if firstVersion != "" {
-		firstVector = strings.Join([]string{firstVector, parts[0]}, VersionSeparator)
-	}
-	vector = append(vector, firstVector)
-	if len(parts) > 1 {
-		for _, p := range parts[1:] {
-			if strings.ContainsAny(p, VersionChars) {
-				versionIndex := strings.IndexAny(p, VersionChars)
-				partSlice := []rune(p)
-				partVector := string(partSlice[:versionIndex]) + VersionSeparator + string(partSlice[versionIndex:])
-				vector = append(vector, partVector)
-			} else {
-				vector = append(vector, p)
-			}
+	if repository != WildcardDependency && startsWithName(parts[0]) {
+		// The image has no version of its own, e.g., golang:alpine.
+		vector = append(vector, firstVector)
+	} else {
+		if parts[0] != "" {
+			firstVector = strings.Join([]string{firstVector, parts[0]}, VersionSeparator)
 		}
+		vector = append(vector, firstVector)
+		parts = parts[1:]
+	}
+	for _, p := range parts {
+		// A part without a name, e.g., the date in bookworm-20240605, stays as it is.
+		if versionIndex := strings.IndexAny(p, VersionChars); versionIndex > 0 {
+			p = p[:versionIndex] + VersionSeparator + p[versionIndex:]
+		}
+		vector = append(vector, p)
 	}
 	return
+}
+
+// startsWithName marks if the first part of a Docker tag is the name of another tag component, e.g., alpine3.8.
+// Versions such as v1.0, the latest tag, and variables such as $VERSION are no names.
+func startsWithName(part string) bool {
+	if part == "" || part == DockerLatestTag || !unicode.IsLetter(rune(part[0])) {
+		return false
+	}
+	_, err := semver.ParseTolerant(part)
+	return err != nil
 }
 
 // findRepository checks if the given Dockerfile lines are from a valid Dockerfile and returns the REPOSITORY ARG

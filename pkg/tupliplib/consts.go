@@ -65,6 +65,12 @@ const (
 	// RepositorySeparator is the character that separates the organization from the name.
 	RepositorySeparator = "/"
 
+	// digestSeparator is the character that separates the digest from an image reference.
+	digestSeparator = "@"
+
+	// dockerFlagPrefix is the prefix of the flags in Docker instructions, e.g., --platform.
+	dockerFlagPrefix = "--"
+
 	// Dockerfile is the default name of a Dockerfile.
 	Dockerfile = "Dockerfile"
 )

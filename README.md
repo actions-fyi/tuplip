@@ -395,7 +395,7 @@ tuplip build from something fancy
 #### Terminology
 
 ```Dockerfile
-FROM org/image:tag as alias
+FROM registry/org/image:tag@digest AS alias
 ```
 
 #### Description
@@ -410,21 +410,12 @@ The advantage of using a Dockerfile is that dependency update tools such as Reno
 It can be a separate file just for resolving versions, or the Dockerfile of the image that you want to tag.
 
 ```Dockerfile
-FROM golang:1.11.4 as builder
-FROM scratch as master
+FROM golang:1.11.4 AS builder
+FROM scratch AS master
 FROM docker:18.09.0
 ARG VERSION=2.4
 ARG REPOSITORY=acme/app
 ```
-
-#### Limitations
-
-These instructions are not supported yet. Leave them out, or pass the tag components as parameters instead:
-
-- `AS` in capital letters. Write `as`.
-- The `--platform` flag.
-- Images with a registry, e.g., `ghcr.io/organization/image:1.0`.
-- Images with a digest, e.g., `golang@sha256:...`.
 
 #### ARG Instructions
 
@@ -440,20 +431,26 @@ If no target repository is required, simply remove the respective `ARG` instruct
 #### Versioned FROM Instructions
 
 All `FROM` instructions that contain a tag or version will be interpreted as dependencies.
-The `image` name (without the `org`) will be used as alias by default.
-This derived alias can be overridden by setting `scratch` as `image` name and setting a custom `alias` (e.g., `FROM scratch:0.1 as dep`).
+The `image` name (without the `registry` and the `org`) will be used as alias by default.
+This derived alias can be overridden by setting `scratch` as `image` name and setting a custom `alias` (e.g., `FROM scratch:0.1 AS dep`).
 
 #### Unversioned FROM Instructions
 
 All other `FROM` instructions that do not contain a tag or version will be interpreted as aliases.
-The `image` name (without the `org`) will be used as alias by default.
-This derived alias can be overridden by setting `scratch` as `image` name and setting a custom `alias` (e.g., `FROM scratch as alias`).
+The `image` name (without the `registry` and the `org`) will be used as alias by default.
+This derived alias can be overridden by setting `scratch` as `image` name and setting a custom `alias` (e.g., `FROM scratch AS alias`).
+
+#### Platforms and Digests
+
+The `--platform` flag and the digest of an image are left out. That means, `FROM --platform=linux/amd64 golang:1.27@sha256:... AS builder`
+will return the component `golang:1.27`.
 
 #### Multiple Components per Instruction
 
 Images whose tag has several components will be interpreted correctly.
-That means, `FROM golang:1.11.0-alpine3.8 as builder` for instance,
+That means, `FROM golang:1.11.0-alpine3.8 AS builder` for instance,
 will return the components `golang:1.11.0` and `alpine:3.8`.
+A tag that starts with a name has no version of the image itself. That means, `FROM golang:alpine3.8` will return the components `golang` and `alpine:3.8`.
 
 #### Ignored Instructions
 
