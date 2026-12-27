@@ -7,7 +7,7 @@ const (
 	// VersionSeparator is the separator that separates the alias form the semantic version.
 	VersionSeparator = ":"
 
-	// WildcardDependency is the alias for a wildcard dependency to build a root tag vector
+	// WildcardDependency is the alias for a wildcard dependency to build a product version
 	// (i.e., semantic version without a prefix).
 	WildcardDependency = "_"
 
@@ -59,7 +59,7 @@ const (
 	// DockerAs is the alias in FROM instructions in Dockerfiles.
 	DockerAs = Space + "as" + Space
 
-	// VectorSeparator is the default tag vector separator.
+	// VectorSeparator is the default tag component separator.
 	VectorSeparator = " "
 
 	// RepositorySeparator is the character that separates the organization from the name.

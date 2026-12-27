@@ -18,11 +18,11 @@ var cli struct {
 	// Graph prints the command graph.
 	Graph graphCmd `cmd:"" help:"print the command graph"`
 	// Build describes the build command.
-	Build buildCmd `cmd:"" help:"build Docker tags from the given tag vectors"`
+	Build buildCmd `cmd:"" help:"build Docker tags from the given tag components"`
 	// Tag describes the tag command.
-	Tag tagCmd `cmd:"" help:"tag the given source image with the Docker tags from the given tag vectors"`
+	Tag tagCmd `cmd:"" help:"tag the given source image with the Docker tags from the given tag components"`
 	// Push describes the push command.
-	Push pushCmd `cmd:"" help:"tag and push the given source image with the Docker tags from the given tag vectors"`
+	Push pushCmd `cmd:"" help:"tag and push the given source image with the Docker tags from the given tag components"`
 	// Find describes the find command.
 	Find findCmd `cmd:"" help:"find the most appropriate Docker tag in the given repository"`
 	// Verbose mode enables detailed logging messages.

@@ -6,17 +6,17 @@ import (
 	"strings"
 )
 
-// tagSet is a set of the alternative representations of a single tag vector, e.g., foo, foo1, and foo1.0.
+// tagSet is a set of the alternative representations of a single tag component, e.g., foo, foo1, and foo1.0.
 type tagSet struct {
 	elems map[string]struct{}
-	// preRelease marks a vector that has a pre-release version, e.g., 1.0.0-rc.1. Tags without it belong to the stable
+	// preRelease marks a component that has a pre-release version, e.g., 1.0.0-rc.1. Tags without it belong to the stable
 	// release, so it is part of every combination.
 	preRelease bool
-	// alias is the alias of a pre-release vector. It is not one of its representations, but selects it in a filter.
+	// alias is the alias of a pre-release component. It is not one of its representations, but selects it in a filter.
 	alias string
 }
 
-// combination is a selection of tag vectors that are joined to tags.
+// combination is a selection of tag components that are joined to tags.
 type combination []tagSet
 
 // newTagSet creates a set of the given elements.
@@ -55,7 +55,7 @@ func (s tagSet) sorted() []string {
 }
 
 // compare determines the order of two sets from their string representations. The closing bracket takes part in it,
-// so an unversioned vector comes after a longer one with the same beginning, e.g., nodejs-node.
+// so an unversioned component comes after a longer one with the same beginning, e.g., nodejs-node.
 // Published tags depend on this order, so it must not change.
 func (s tagSet) compare(other tagSet) int {
 	return strings.Compare(s.String(), other.String())

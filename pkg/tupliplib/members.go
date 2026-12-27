@@ -17,7 +17,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
 
-// maxVectors is the number of distinct tag vectors up to which their combinations can be counted.
+// maxVectors is the number of distinct tag components up to which their combinations can be counted.
 const maxVectors = 62
 
 // buildTag parses a semantic version with the given version digits. Optionally, prefix an alias tag.
@@ -67,8 +67,8 @@ func (t Tuplip) buildVersionSet(withBase bool, alias string, versionArity int, v
 // splitVersion takes a parsed semantic version string, builds a semantic version object and generates all possible
 // shortened version strings from it.
 // requireSemver enables semantic version checks. Short versions are not allowed then.
-// If semantic version checks are not enabled, the latest tag is passed through for root tag vectors
-// or replaced by the alias for dependency vectors.
+// If semantic version checks are not enabled, the latest tag is passed through for product versions
+// or replaced by the alias for dependencies.
 func (t Tuplip) splitVersion(requireSemver bool) func(ctx context.Context, inputTag string) (tagSet, error) {
 	parse := semver.ParseTolerant
 	if requireSemver {
@@ -90,7 +90,7 @@ func (t Tuplip) splitVersion(requireSemver bool) func(ctx context.Context, input
 		}
 		version, err := parse(versionText)
 		if err != nil {
-			return tagSet{}, fmt.Errorf("the tag vector '%s' has an invalid version: %w", inputTag, err)
+			return tagSet{}, fmt.Errorf("the tag component '%s' has an invalid version: %w", inputTag, err)
 		}
 		versionArity := strings.Count(versionText, VersionDot) + 1
 		return t.buildVersionSet(withBase, alias, versionArity, version), nil
@@ -113,10 +113,10 @@ func (t Tuplip) splitBySeparator(sep string) func(input string) iter.Seq[string]
 	}
 }
 
-// combinations generates all combinations of the given tag vectors, i.e., their power set without the empty set.
+// combinations generates all combinations of the given tag components, i.e., their power set without the empty set.
 // If *Tuplip.AddLatest is true, an additional 'latest' tag is included.
-// If *Tuplip.ExclusiveLatest is true and the tag vectors contain a 'latest' root version, 'latest' is the only result.
-// Pre-release vectors are part of every combination, so that no tag of a stable release is generated.
+// If *Tuplip.ExclusiveLatest is true and the tag components contain a 'latest' root version, 'latest' is the only result.
+// Pre-release components are part of every combination, so that no tag of a stable release is generated.
 // It fails if there is nothing to combine.
 func (t Tuplip) combinations(_ context.Context, vectors []tagSet) iter.Seq2[combination, error] {
 	return func(yield func(combination, error) bool) {
@@ -134,7 +134,7 @@ func (t Tuplip) combinations(_ context.Context, vectors []tagSet) iter.Seq2[comb
 			return
 		}
 		if len(vectors) > maxVectors {
-			yield(nil, fmt.Errorf("%d tag vectors are too many to combine", len(vectors)))
+			yield(nil, fmt.Errorf("%d tag components are too many to combine", len(vectors)))
 			return
 		}
 		var required uint64
@@ -159,7 +159,7 @@ func (t Tuplip) combinations(_ context.Context, vectors []tagSet) iter.Seq2[comb
 
 // join joins all vectors of the combination to all possible representations by building a cartesian product of them.
 // The subtags are separated by the given Docker separator. The subtags are ordered alphabetically
-// to ensure that a root tag vector (i.e., a tag without an alias) is mentioned before alias tags.
+// to ensure that a product version (i.e., a tag without an alias) is mentioned before alias tags.
 func (t Tuplip) join(vectors combination) iter.Seq[string] {
 	var tags []string
 	for _, vector := range slices.SortedFunc(slices.Values(vectors), tagSet.compare) {
@@ -179,14 +179,14 @@ func (t Tuplip) join(vectors combination) iter.Seq[string] {
 	return slices.Values(tags)
 }
 
-// withFilter excludes all tags without the given set of tag vectors from the output set.
+// withFilter excludes all tags without the given set of tag components from the output set.
 func (t Tuplip) withFilter(vectors combination) bool {
 	for _, filterVector := range t.Filter {
 		if !slices.ContainsFunc(vectors, func(v tagSet) bool {
 			return v.contains(filterVector) || v.preRelease && v.alias == filterVector
 		}) {
-			logger.Info("filtering tag since the required filter vector is missing",
-				"tag", fmt.Sprint(vectors), "filter vector", filterVector)
+			logger.Info("filtering tag since the required filter component is missing",
+				"tag", fmt.Sprint(vectors), "filter component", filterVector)
 			return false
 		}
 	}
@@ -216,7 +216,7 @@ func (s *TuplipSource) getTags(ctx context.Context) ([]string, error) {
 	return tags, nil
 }
 
-// findTag finds the most precise remote tag that matches the given tag vectors with as little overhead as possible.
+// findTag finds the most precise remote tag that matches the given tag components with as little overhead as possible.
 func (s *TuplipSource) findTag(ctx context.Context, vectors []tagSet) (string, error) {
 	tags, err := s.getTags(ctx)
 	if err != nil {

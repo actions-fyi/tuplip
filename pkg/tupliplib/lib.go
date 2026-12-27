@@ -19,27 +19,27 @@ type Tuplip struct {
 	ExcludeMinor bool `short:"i" help:"excludes the minor versions from the considered version variants"`
 	// ExcludeBase excludes the base alias without version suffix from the considered version variants.
 	ExcludeBase bool `short:"b" help:"excludes the base alias without version suffix from the considered version variants"`
-	// Filter excludes all tags without the given set of tag vectors from the output set.
-	Filter []string `short:"f" help:"excludes all tags without the given set of tag vectors from the output set"`
+	// Filter excludes all tags without the given set of tag components from the output set.
+	Filter []string `short:"f" help:"excludes all tags without the given set of tag components from the output set"`
 	// Simulate prevents the execution of any Docker commands.
 	Simulate bool `hidden:""`
 	// AddLatest adds an additional 'latest' tag to the result set.
 	AddLatest bool `short:"l" help:"adds an additional 'latest' root tag to the result set"`
-	// ExclusiveLatest makes the `latest` tag vector version an exclusive tag if given.
-	// Then, the output will only contain `latest` if the input contains `latest` as root tag vector version.
-	ExclusiveLatest bool `short:"e" help:"make the 'latest' root tag vector version an exclusive tag if given"`
+	// ExclusiveLatest makes the `latest` product version an exclusive tag if given.
+	// Then, the output will only contain `latest` if the input contains `latest` as product version.
+	ExclusiveLatest bool `short:"e" help:"make the 'latest' product version an exclusive tag if given"`
 }
 
 // TuplipSource is the intermediary-built Tuplip stream containing only the source parsing steps.
 type TuplipSource struct {
 	tuplip *Tuplip
 	stream automi.Stream[string]
-	// Repository is the Docker repository of the root tag vector, e.g., `organization/repository` on Docker Hub.
+	// Repository is the image repository, e.g., `organization/repository` on Docker Hub.
 	Repository string
 }
 
 // FromReader builds a tuplip source from a io.Reader as scanner.
-// The separator is used to split the tag vectors from the same row. It defaults to an empty space.
+// The separator is used to split the tag components from the same row. It defaults to an empty space.
 func (t *Tuplip) FromReader(src io.Reader, sep string) *TuplipSource {
 	logger.Info("queueing read from reader", "separator", sep)
 	stm := automi.FromLines(src).
@@ -103,7 +103,7 @@ func (s *TuplipSource) Build(requireSemver bool) automi.Stream[string] {
 	return s.stream
 }
 
-// Straight defines a tuplip stream that maps the input tag vectors straightly as output tags.
+// Straight defines a tuplip stream that maps the input tag components straightly as output tags.
 func (s *TuplipSource) Straight() automi.Stream[string] {
 	logger.Info("straight channel enabled")
 	s.stream = s.stream.

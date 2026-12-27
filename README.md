@@ -4,70 +4,47 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/actions-fyi/tuplip.svg)](https://pkg.go.dev/github.com/actions-fyi/tuplip)
 [![GitHub License](https://img.shields.io/github/license/actions-fyi/tuplip.svg)](https://github.com/actions-fyi/tuplip/blob/main/LICENSE)
 
-tuplip generates and checks Docker tags in a transparent and convention-forming way
+tuplip generates every tag that a Docker image should have, always in the same order. It can also apply and push them, or find the matching tag of another image.
 
-<!-- toc -->
+Give it the components of your image, such as its version and its base image:
+
+```bash
+tuplip build to ghcr.io/acme/app from _:1.2.3 alpine
+```
+
+It prints the tags line by line:
+
+```bash
+ghcr.io/acme/app:1
+ghcr.io/acme/app:1.2
+ghcr.io/acme/app:1.2.3
+ghcr.io/acme/app:alpine
+ghcr.io/acme/app:1-alpine
+ghcr.io/acme/app:1.2-alpine
+ghcr.io/acme/app:1.2.3-alpine
+```
 
 - [What tuplip can do for you](#what-tuplip-can-do-for-you)
 - [Installation](#installation)
-  * [Get the binary](#get-the-binary)
-  * [Get the library](#get-the-library)
-  * [Using Docker](#using-docker)
 - [Using tuplip](#using-tuplip)
-  * [Using the binary](#using-the-binary)
-  * [Using the library](#using-the-library)
-  * [Using Docker](#using-docker-1)
-- [Commands](#commands)
-  * [build](#build)
-  * [tag](#tag)
-  * [push](#push)
-  * [find](#find)
-- [Input](#input)
-  * [Unversioned Alias Tag Vectors](#unversioned-alias-tag-vectors)
-  * [Versioned Dependency Tag Vectors](#versioned-dependency-tag-vectors)
-  * [Versioned Root Tag Vectors](#versioned-root-tag-vectors)
-  * [Pre-Release Versions](#pre-release-versions)
+- [Commands](#commands): [build](#build), [tag](#tag), [push](#push), [find](#find)
+- [Tag Components](#tag-components)
 - [Sources](#sources)
-  * [From Standard Input](#from-standard-input)
-  * [As Parameter](#as-parameter)
-  * [From Dockerfile](#from-dockerfile)
 - [Flags](#flags)
-  * [exclude-major](#exclude-major)
-  * [exclude-minor](#exclude-minor)
-  * [exclude-base](#exclude-base)
-  * [add-latest](#add-latest)
-  * [exclusive-latest](#exclusive-latest)
-  * [separator](#separator)
-  * [root-version](#root-version)
-  * [straight](#straight)
-  * [filter](#filter)
-  * [verbose](#verbose)
-
-<!-- tocstop -->
 
 ## What tuplip can do for you
 
-tuplip accepts three kinds of tag vectors (i.e., sub elements that define a tag) as the input,
-namely (unversioned) alias vectors, (versioned) dependency vectors, and one (versioned) root vector.
+Popular images have tags for each precision of their version and for each variant, e.g., `1`, `1.2`, `1.2.3`, and `1.2.3-alpine3.8`.
+tuplip generates them from three kinds of tag components:
 
-The alias vector does not contain a version and is just passed as it. 
-It can be used to identify a feature or a branch of the Docker image.
+| Component | Example | Variants | Use it for |
+|---|---|---|---|
+| Product version | `_:1.2.3` | `1`, `1.2`, `1.2.3` | the version of what your image ships |
+| Dependency | `alpine:3.8` | `alpine`, `alpine3`, `alpine3.8` | what your image builds on, with its version |
+| Alias | `slim` | `slim` | a feature or a branch of your image |
 
-The dependency vector depicts the dependencies of the Docker image. All versioned sub layers, binaries, 
-and imports of the image can be depicted with their regarding semantic version variants.
-To let tuplip create all possible tuples for the semantic version of the dependency, 
-pass the tag vector alias colon-separated from the version. For example, 
-use 'alpine:3.8' to create the vector tuple 'alpine', 'alpine3',
-and 'alpine3.8' that are then further combined with the other given input vectors.
-
-Root vectors are similar to the dependency vectors but they don't contain the alias prefix. 
-They are meant to be used for the core product that the Docker images represents. 
-The root vector is always placed in front of the remaining elements. 
-A root vector is defined by setting `_` as the version alias (e.g., as in `_:1.0.0`).
-
-The tag vectors are fetched from the cli standard input by default, either line-separated or separated by the given
-separator argument. Alternatively, in `fromFile`, a Dockerfile can be used instead of the standard input
-to parse its FROM instructions as vectors.
+The `_` stands in place of a name, because the product version is written without one. It always comes first in a tag.
+tuplip then combines the variants of all components with each other.
 
 ## Installation
 
@@ -83,6 +60,8 @@ sudo apt update && sudo apt install tuplip
 ```
 
 On Windows, run the `.msi` from the [releases](https://github.com/actions-fyi/tuplip/releases), which also adds tuplip to the `PATH`.
+The installer is signed. Windows may still warn about an unrecognized app because the file is new.
+In that case, check the signature in the properties of the file, then choose "More info" and "Run anyway".
 
 The [releases](https://github.com/actions-fyi/tuplip/releases) also hold archives for Linux, Windows and Macs with Apple silicon. On other platforms, build it with Go 1.27 or later:
 
@@ -90,10 +69,12 @@ The [releases](https://github.com/actions-fyi/tuplip/releases) also hold archive
 go install github.com/actions-fyi/tuplip/cmd/tuplip@latest
 ```
 
+To verify a download, follow [Verifying Releases](https://github.com/actions-fyi/.github/blob/main/SECURITY.md#verifying-releases).
+
 ### Get the library
 
 ```bash
-go get github.com/actions-fyi/tuplip
+go get github.com/actions-fyi/tuplip/pkg/tupliplib
 ```
 
 ### Using Docker
@@ -140,8 +121,10 @@ func main() {
 ### Using Docker
 
 ```bash
-docker run --rm -i ghcr.io/actions-fyi/tuplip/tuplip build from tag _:1.0
+docker run --rm ghcr.io/actions-fyi/tuplip/tuplip build from tag _:1.0
 ```
+
+Add `-i` to read the tag components from the standard input.
 
 #### Printed Tags
 
@@ -152,6 +135,45 @@ tag
 1-tag
 1.0-tag
 ```
+
+### Using GitHub Actions
+
+[docker/build-push-action](https://github.com/docker/build-push-action) accepts one tag per line, so it can take the output of `tuplip build` as its `tags`.
+This workflow builds and pushes an image with all of its tags when a Git tag such as `v1.2.3` is pushed:
+
+```yaml
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - id: tuplip
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          {
+            echo "tags<<EOF"
+            docker run --rm ghcr.io/actions-fyi/tuplip/tuplip:v0.5.1 build to ghcr.io/acme/app from "_:$VERSION" alpine
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          tags: ${{ steps.tuplip.outputs.tags }}
+```
+
+The leading `v` of the Git tag is left out of the image tags. A [pre-release](#pre-release-versions) such as `v1.3.0-rc.1` doesn't replace the tags of a stable release.
 
 ## Commands
 
@@ -164,17 +186,17 @@ A repository can be defined to be prefixed to the tags. Leave the argument out t
 By default, all tags are printed line by line to the `stdout`. Errors are printed to the `stderr`.
 
 ```bash
-sudo ~/go/bin/tuplip build to gofunky/ignore from tag _:1.0
+tuplip build to acme/app from tag _:1.0
 ```
 
 #### Printed Tags
 
 ```bash
-gofunky/ignore:tag
-gofunky/ignore:1
-gofunky/ignore:1.0
-gofunky/ignore:1-tag
-gofunky/ignore:1.0-tag
+acme/app:tag
+acme/app:1
+acme/app:1.0
+acme/app:1-tag
+acme/app:1.0-tag
 ```
 
 ### tag
@@ -184,20 +206,22 @@ A repository can be defined to be prefixed to the tags. Leave the argument out t
 Docker needs to be installed. If you usually need `sudo` for the docker cli, also use `sudo` for `tuplip`.
 
 ```bash
-sudo ~/go/bin/tuplip tag source-tag to gofunky/ignore from test _:0.0.1 -l
+tuplip tag source-tag to acme/app from test _:0.0.1 -l
 ```
+
+The command prints nothing unless `--verbose` is given.
 
 #### Processed Tags
 
 ```bash
-gofunky/ignore:latest
-gofunky/ignore:test
-gofunky/ignore:0
-gofunky/ignore:0.0
-gofunky/ignore:0.0.1
-gofunky/ignore:0-test
-gofunky/ignore:0.0-test
-gofunky/ignore:0.0.1-test
+acme/app:test
+acme/app:0
+acme/app:0.0
+acme/app:0.0.1
+acme/app:0-test
+acme/app:0.0-test
+acme/app:0.0.1-test
+acme/app:latest
 ```
 
 ### push
@@ -206,22 +230,24 @@ gofunky/ignore:0.0.1-test
 and pushes them afterwards. Contrasted to `docker push org/repository`, this method ensures that only the intended
 tags are pushed, and no accidentally pulled outdated ones with the same repository prefix.
 Docker needs to be installed. If you usually need `sudo` for the docker cli, also use `sudo` for `tuplip`.
-You need to be logged in to the Docker Hub for pushes (e.g., by calling `docker login`).
+You need to be logged in to the registry (e.g., by calling `docker login` or `docker login ghcr.io`).
 
 ```bash
-sudo ~/go/bin/tuplip push source-tag to gofunky/ignore from test _:0.0.2
+tuplip push source-tag to acme/app from test _:0.0.2
 ```
+
+The command prints nothing unless `--verbose` is given.
 
 #### Pushed Tags
 
 ```bash
-gofunky/ignore:0
-gofunky/ignore:0.0
-gofunky/ignore:0.0.2
-gofunky/ignore:test
-gofunky/ignore:0-test
-gofunky/ignore:0.0-test
-gofunky/ignore:0.0.2-test
+acme/app:test
+acme/app:0
+acme/app:0.0
+acme/app:0.0.2
+acme/app:0-test
+acme/app:0.0-test
+acme/app:0.0.2-test
 ```
 
 ### find
@@ -230,51 +256,49 @@ gofunky/ignore:0.0.2-test
 This command helps you to find the most appropriate tag given your required dependency versions.
 It finds the tag matching as many of your given dependencies as possible with as little overhead as possible. 
 If several tags match equally well, it prints the one with the most precise versions, e.g., `3.8` instead of `3`.
-The Docker Hub repository to check can be any repository that follows the common convention.
+The repository to check can be on Docker Hub or in another registry (e.g., `ghcr.io/organization/repository`), as long as its tags follow the common convention.
 
 #### Why it is necessary
 
 If only few dependencies are defined, finding an appropriate image is no hassle.
-However, the more vectors are given, the more possible variations in the vector order exist.
-tuplip uses an alphabetical order (prioritizing root vectors), but other tags may use another order.
+However, the more components are given, the more possible variations in their order exist.
+tuplip uses an alphabetical order (with the product version first), but other tags may use another order.
 The `tuplip find` command not only checks the order, it also finds a suitable version variant. 
 
 #### Examples
 
-Let's assume we always want the latest git version but we require alpine 3.8.
+Let's assume we always want the latest Go version, but we require alpine 3.23.
 
 ```bash
-tuplip find in gofunky/git from alpine:3.8
+tuplip find in golang from alpine:3.23
 ```
 
-Then, the most appropriate image would be: 
+Then, the most appropriate tag would be:
 
 ```bash
-alpine3.8
+alpine3.23
 ```
 
-For those who are wondering now, why the output tag does not contain the version of git itself, the answer is that
-according to a mostly-used Docker convention, all unmentioned dependencies implicitly equal the latest versions
-since these images are always rebuilt. Only the versions explicitly defining an outdated dependency are not rebuilt
-and preserve the defined versions.
+The tag doesn't contain the version of Go itself. By convention, a component that a tag leaves out is at its latest version,
+since these images are always rebuilt.
 
-Let's assume, we need git version 2.18.0 besides the given alpine version 3.8.
+Let's assume we need Go 1.27 besides alpine 3.23.
 
 ```bash
-tuplip find in gofunky/git from _:2.18.0 alpine:3.8
+tuplip find in golang from _:1.27 alpine:3.23
 ```
 
-Then, the most appropriate image would be: 
+Then, the most appropriate tag would be:
 
 ```bash
-2.18.0-alpine3.8
+1.27-alpine3.23
 ```
 
-## Input
+## Tag Components
 
-### Unversioned Alias Tag Vectors
+### Aliases
 
-Unversioned alias tag vectors describe dependencies without versions or special build parameters that define a separate output portion.
+An alias has no version. It describes a feature, a branch, or a special build of the image.
 
 #### Example
 
@@ -290,10 +314,9 @@ fancy
 fancy-something
 ```
 
-### Versioned Dependency Tag Vectors
+### Dependencies
 
-Versioned tag vectors describe dependencies with versions.
-Given as such, the versions are altered and depicted in all their variants.
+A dependency has a name and a version. tuplip generates all variants of the version.
 
 #### Example
 
@@ -310,9 +333,9 @@ go1.2
 go1.2.3
 ```
 
-### Versioned Root Tag Vectors
+### Product Version
 
-A versioned root tag vector is used to depict the different version representations of the project itself.
+The product version is the version of the project itself. Write `_` in place of the name.
 
 #### Example
 
@@ -353,7 +376,7 @@ echo "_:1.0.0-rc.1 dep" | tuplip build from stdin
 
 ### From Standard Input
 
-Separate the tag vectors either by newlines or by spaces.
+Separate the tag components either by newlines or by spaces.
 
 ```bash
 echo "something fancy" | tuplip build from stdin
@@ -361,7 +384,7 @@ echo "something fancy" | tuplip build from stdin
 
 ### As Parameter
 
-Separate the tag vectors by spaces.
+Separate the tag components by spaces.
 
 ```bash
 tuplip build from something fancy
@@ -377,36 +400,37 @@ FROM org/image:tag as alias
 
 #### Description
 
-Define the tag vectors as `FROM` instructions in a Dockerfile.
+Define the tag components as `FROM` instructions in a Dockerfile.
 
 ```bash
 tuplip find from file yourDockerfile
 ```
 
-The advantage of using a Dockerfile is that you can use Dockerfile dependency update tools.
-Instead of hard coding the Docker tags, you can let tuplip find the most appropriate one from
-a Dockerfile in your project path. Once a pull request is created with an updated dependency
-from a Docker repository, tuplip checks if the given image has an updated version.
-Finally, you will have an immediate notification if dependencies are updated and if your
-required Docker images have tags available that match them.   
+The advantage of using a Dockerfile is that dependency update tools such as Renovate and Dependabot can keep its versions up to date.
+It can be a separate file just for resolving versions, or the Dockerfile of the image that you want to tag.
 
 ```Dockerfile
 FROM golang:1.11.4 as builder
 FROM scratch as master
-FROM gofunky/docker:18.09.0
+FROM docker:18.09.0
 ARG VERSION=2.4
-ARG REPOSITORY=gofunky/ignore
+ARG REPOSITORY=acme/app
 ```
 
-The above Dockerfile shows an example. It could be a separate file just for version resolving.
-Alternatively, one may also use an existing Dockerfile for a target image and build
-the target tags from it. 
+#### Limitations
+
+These instructions are not supported yet. Leave them out, or pass the tag components as parameters instead:
+
+- `AS` in capital letters. Write `as`.
+- The `--platform` flag.
+- Images with a registry, e.g., `ghcr.io/organization/image:1.0`.
+- Images with a digest, e.g., `golang@sha256:...`.
 
 #### ARG Instructions
 
-The `ARG` instruction that is called `VERSION` will be interpreted as the root tag vector version.
+The `ARG` instruction that is called `VERSION` will be interpreted as the product version.
 Alternatively, one may use the `--root-version`, or short `-r`, flag to override it.
-If no root tag vector is required, simply remove the respective `ARG` instruction.
+If no product version is required, simply remove the respective `ARG` instruction.
 Everything after the first hyphen of a full version is its pre-release, e.g., `rc.1` in `1.0.0-rc.1`.
 
 The target repository will be derived (e.g, the one to check using the `find` command)
@@ -415,21 +439,21 @@ If no target repository is required, simply remove the respective `ARG` instruct
 
 #### Versioned FROM Instructions
 
-All `FROM` instructions that contain a tag or version will be interpreted as dependency tag vectors.
+All `FROM` instructions that contain a tag or version will be interpreted as dependencies.
 The `image` name (without the `org`) will be used as alias by default.
 This derived alias can be overridden by setting `scratch` as `image` name and setting a custom `alias` (e.g., `FROM scratch:0.1 as dep`).
 
 #### Unversioned FROM Instructions
 
-All other `FROM` instructions that do not contain a tag or version will be interpreted as alias tag vectors.
+All other `FROM` instructions that do not contain a tag or version will be interpreted as aliases.
 The `image` name (without the `org`) will be used as alias by default.
 This derived alias can be overridden by setting `scratch` as `image` name and setting a custom `alias` (e.g., `FROM scratch as alias`).
 
-#### Multiple Vectors per Instruction
+#### Multiple Components per Instruction
 
-Transitive multi-vector-tagged image dependencies will be interpreted correctly.
-That means, `FROM gofunky/golang:1.11.0-alpine3.8 as builder` for instance,
-will return the vectors `golang:1.11.0` and `alpine:3.8`.
+Images whose tag has several components will be interpreted correctly.
+That means, `FROM golang:1.11.0-alpine3.8 as builder` for instance,
+will return the components `golang:1.11.0` and `alpine:3.8`.
 
 #### Ignored Instructions
 
@@ -512,8 +536,8 @@ latest
 
 ### exclusive-latest
 
-`--exclusive-latest` or `-e` makes the `latest` root tag vector version an exclusive tag if given.
-This is especially useful for automated builds (e.g., Docker Hub builds) where the root tag vector version is passed from the build system.
+`--exclusive-latest` or `-e` makes the `latest` product version an exclusive tag if given.
+This is especially useful for automated builds where the product version is passed from the build system.
 
 #### Example
 
@@ -529,7 +553,7 @@ latest
 
 ### separator
 
-`--separator` sets a different tag vector separator when reading from standard input.
+`--separator` sets a different tag component separator when reading from standard input.
 
 #### Example
 
@@ -547,7 +571,7 @@ fancy-something
 
 ### root-version
 
-`--root-version` or `-r` overrides the root tag vector's version of the given Dockerfile.
+`--root-version` or `-r` overrides the product version of the given Dockerfile.
 It is available in the `from file` commands.
 
 #### Example
@@ -556,17 +580,19 @@ It is available in the `from file` commands.
 tuplip build from file Dockerfile -f golang,docker,master -r 1.1.1 -m -i
 ```
 
-#### Pushed Tags
+#### Result
+
+This is the result for the Dockerfile [above](#description).
 
 ```bash
-docker-golang-master
-docker-golang1.11.4-master
-docker18.9.0-golang-master
-docker18.9.0-golang1.11.4-master
-1.1.1-docker-golang-master
-1.1.1-docker18.9.0-golang1.11.4-master
-1.1.1-docker18.9.0-golang-master
-1.1.1-docker-golang1.11.4-master
+acme/app:docker-golang-master
+acme/app:docker-golang1.11.4-master
+acme/app:docker18.9.0-golang-master
+acme/app:docker18.9.0-golang1.11.4-master
+acme/app:1.1.1-docker-golang-master
+acme/app:1.1.1-docker-golang1.11.4-master
+acme/app:1.1.1-docker18.9.0-golang-master
+acme/app:1.1.1-docker18.9.0-golang1.11.4-master
 ```
 
 ### straight
@@ -577,21 +603,21 @@ It is available in the `tag` and `push` commands.
 #### Example
 
 ```bash
-tuplip push image to gofunky/ignore from foo goo -s
+tuplip push image to acme/app from foo goo -s
 ```
 
 #### Pushed Tags
 
 ```bash
-gofunky/ignore:foo
-gofunky/ignore:goo
+acme/app:foo
+acme/app:goo
 ```
 
-Notice that there is no `foo-goo` present since the given arguments are no tag vectors but simple input tags that are passed to docker.
+Notice that there is no `foo-goo` present since the given arguments are no tag components but simple input tags that are passed to docker.
 
 ### filter
 
-`--filter` or `-f` excludes all tags without the given set of tag vectors from the output set.
+`--filter` or `-f` excludes all tags without the given set of tag components from the output set.
 
 #### Example
 
@@ -610,6 +636,23 @@ one-three-two0
 one-three-two0.1
 ```
 
+### check-semver
+
+`--check-semver` or `-c` fails if a version doesn't have a major, minor, and patch number.
+It is available in the `build`, `tag`, and `push` commands.
+
+#### Example
+
+```bash
+tuplip build from _:1.0 --check-semver
+```
+
+#### StdErr
+
+```bash
+tuplip: error: the tag component '_:1.0' has an invalid version: No Major.Minor.Patch elements found
+```
+
 ### verbose
 
 `--verbose` or `-v` enables descriptive logging to the stderr.
@@ -619,7 +662,7 @@ doesn't hinder any post-processing.
 #### Example
 
 ```bash
-tuplip push image to gofunky/ignore from foo goo -s --verbose
+tuplip push image to acme/app from foo goo -s --verbose
 ```
 
 #### StdErr
@@ -631,20 +674,20 @@ tuplip push image to gofunky/ignore from foo goo -s --verbose
 {"level":"info","message":"execute","args":"docker"}
 {"level":"info","message":"queueing push"}
 {"level":"info","message":"execute","args":"docker"}
-{"level":"info","message":"execute","args":"docker tag image gofunky/ignore:foo"}
-{"level":"info","message":"tagged","tag":"gofunky/ignore:foo"}
-{"level":"info","message":"fetching tags for remote repository","repository":"gofunky/ignore"}
-{"level":"info","message":"execute","args":"docker push gofunky/ignore:foo"}
-{"level":"info","message":"pushed","tag":"gofunky/ignore:foo"}
-{"level":"info","message":"execute","args":"docker tag image gofunky/ignore:goo"}
-{"level":"info","message":"tagged","tag":"gofunky/ignore:goo"}
-{"level":"info","message":"execute","args":"docker push gofunky/ignore:goo"}
-{"level":"info","message":"pushed","tag":"gofunky/ignore:goo"}
+{"level":"info","message":"execute","args":"docker tag image acme/app:foo"}
+{"level":"info","message":"tagged","tag":"acme/app:foo"}
+{"level":"info","message":"fetching tags for remote repository","repository":"acme/app"}
+{"level":"info","message":"execute","args":"docker push acme/app:foo"}
+{"level":"info","message":"pushed","tag":"acme/app:foo"}
+{"level":"info","message":"execute","args":"docker tag image acme/app:goo"}
+{"level":"info","message":"tagged","tag":"acme/app:goo"}
+{"level":"info","message":"execute","args":"docker push acme/app:goo"}
+{"level":"info","message":"pushed","tag":"acme/app:goo"}
 ```
 
 #### StdOut
 
 ```bash
-gofunky/ignore:foo
-gofunky/ignore:goo
+acme/app:foo
+acme/app:goo
 ```

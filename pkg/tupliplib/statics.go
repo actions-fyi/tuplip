@@ -76,7 +76,7 @@ func splitFromInstruction(inst string) (repo string, version string, alias strin
 	return
 }
 
-// transformRootArgument matches the version of the root tag vector from the Dockerfile's VERSION ARG
+// transformRootArgument matches the product version from the Dockerfile's VERSION ARG
 // and transforms it to a FROM instruction.
 // If remove is true, the instruction will be removed instead of transformed.
 func transformRootVersion(remove bool) func(inst string) string {
@@ -94,7 +94,7 @@ func transformRootVersion(remove bool) func(inst string) string {
 	}
 }
 
-// toTagVector converts the given FROM instruction to a tag vector.
+// toTagVector converts the given FROM instruction to a tag component.
 func toTagVector(inst string) (vector []string) {
 	vector = make([]string, 0)
 	if inst == ScratchInstruction {
@@ -103,7 +103,7 @@ func toTagVector(inst string) (vector []string) {
 	var firstVector string
 	repository, version, alias := splitFromInstruction(inst)
 	if repository == WildcardDependency {
-		// The suffix of a full root version is its pre-release, e.g., 1.0.0-rc.1, and not another tag vector.
+		// The suffix of a full root version is its pre-release, e.g., 1.0.0-rc.1, and not another tag component.
 		if _, err := semver.ParseTolerant(version); err == nil {
 			return append(vector, strings.Join([]string{repository, version}, VersionSeparator))
 		}
@@ -165,18 +165,18 @@ func findRepository(lines []string) (repository string, err error) {
 	return
 }
 
-// match describes how well a remote tag matches the given tag vectors.
+// match describes how well a remote tag matches the given tag components.
 type match struct {
 	tag string
-	// vectors is the number of given tag vectors that the tag contains.
+	// vectors is the number of given tag components that the tag contains.
 	vectors int
-	// overhead is the number of elements in the tag that belong to none of the given tag vectors.
+	// overhead is the number of elements in the tag that belong to none of the given tag components.
 	overhead int
 	// precision sums up how precise the contained representations are, e.g., foo1.0 is more precise than foo1.
 	precision int
 }
 
-// matchTag compares the elements of the remote tag with the given tag vectors.
+// matchTag compares the elements of the remote tag with the given tag components.
 func matchTag(tag string, vectors []tagSet) match {
 	result := match{tag: tag}
 	remaining := strings.Split(tag, DockerTagSeparator)
@@ -206,7 +206,7 @@ func indexOf(elems []string, parts []string) int {
 	return -1
 }
 
-// compare orders the better match first. It contains more of the given tag vectors, has less overhead,
+// compare orders the better match first. It contains more of the given tag components, has less overhead,
 // or is more precise. The alphabetical order decides between equal ones.
 func (m match) compare(other match) int {
 	return cmp.Or(
@@ -217,13 +217,13 @@ func (m match) compare(other match) int {
 	)
 }
 
-// bestMatch finds the remote tag that contains as many of the given tag vectors as possible with as little overhead
+// bestMatch finds the remote tag that contains as many of the given tag components as possible with as little overhead
 // as possible, and prefers the most precise one of these.
-// Fails if any of the tag vectors is not found in any remote tag.
+// Fails if any of the tag components is not found in any remote tag.
 func bestMatch(tags []string, vectors []tagSet) (string, error) {
 	for _, vector := range vectors {
 		if !slices.ContainsFunc(tags, func(tag string) bool { return matchTag(tag, []tagSet{vector}).vectors > 0 }) {
-			return "", fmt.Errorf("the given tag vector '%v' was not found in any remote tags", vector)
+			return "", fmt.Errorf("the given tag component '%v' was not found in any remote tags", vector)
 		}
 	}
 	if len(tags) == 0 {
