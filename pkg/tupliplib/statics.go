@@ -66,7 +66,7 @@ func withoutWildcard(input string) string {
 // Flags such as --platform and the digest of the image are left out.
 func splitFromInstruction(inst string) (repo string, version string, alias string) {
 	fields := strings.Fields(withoutFrom(inst))
-	for len(fields) > 0 && strings.HasPrefix(fields[0], DockerFlagPrefix) {
+	for len(fields) > 0 && strings.HasPrefix(fields[0], dockerFlagPrefix) {
 		fields = fields[1:]
 	}
 	if len(fields) == 0 {
@@ -76,7 +76,7 @@ func splitFromInstruction(inst string) (repo string, version string, alias strin
 	if len(fields) > 2 && strings.EqualFold(fields[1], strings.TrimSpace(DockerAs)) {
 		alias = fields[2]
 	}
-	repo, _, _ = strings.Cut(fields[0], DigestSeparator)
+	repo, _, _ = strings.Cut(fields[0], digestSeparator)
 	// A colon in front of the last slash belongs to the port of the registry.
 	name := strings.LastIndex(repo, RepositorySeparator) + 1
 	if tag := strings.Index(repo[name:], VersionSeparator); tag >= 0 {
