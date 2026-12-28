@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/blang/semver/v4 v4.0.0
-	github.com/emicklei/dot v1.11.2
+	github.com/emicklei/dot v1.11.3
 	github.com/google/go-cmp v0.7.0
 	github.com/google/go-containerregistry v0.22.1
 	github.com/vladimirvivien/automi v0.6.1
