@@ -286,6 +286,31 @@ func TestBuild(t *testing.T) {
 			},
 		},
 		{
+			args: []string{"tag", "in", "ghcr.io/acme/app:sha", "from", "foo", "goo"},
+			stdErr: map[string]bool{
+				"queueing tagging in registry": true,
+				`"message":"tagging in registry","source tag":"ghcr.io/acme/app:sha","tag":"ghcr.io/acme/app:foo-goo"`: true,
+				`"message":"tagging"`: false,
+			},
+			stdOut: map[string]bool{"ghcr.io/acme/app:foo-goo": true, "foo-goo": false},
+		},
+		{
+			args:   []string{"tag", "in", "acme/app:sha", "to", "gofunky/git", "from", "foo", "goo"},
+			stdOut: map[string]bool{"gofunky/git:foo-goo": true, "acme/app:foo-goo": false},
+		},
+		{
+			args:   []string{"tag", "in", "acme/app:sha", "from", "file", WithRepository},
+			stdOut: map[string]bool{"gofunky/ignore:docker18.9.0-foo-golang": true, "acme/app:foo": false},
+		},
+		{
+			args:   []string{"tag", "in:latest", "from", "foo", "goo"},
+			stdErr: map[string]bool{`"message":"tagging","source tag":"in:latest","tag":"foo-goo"`: true},
+		},
+		{
+			args:    []string{"tag", "in", "from", "foo", "goo"},
+			wantErr: true,
+		},
+		{
 			args: []string{"push", "from", "file", WithRepository},
 			stdErr: map[string]bool{
 				"queueing read from Dockerfile":                 true,

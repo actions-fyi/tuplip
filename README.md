@@ -225,6 +225,25 @@ acme/app:0.0.1-test
 acme/app:latest
 ```
 
+#### Images in a Registry
+
+`tuplip tag in` tags an image that is already in a registry, e.g., after a build that pushed it. `in` has the same meaning as in [`tuplip find in`](#find).
+Docker isn't needed, and the image isn't pulled. The registry has the new tags right away, so no `push` is necessary.
+
+```bash
+tuplip tag in ghcr.io/acme/app:sha-1a2b from _:1.2.3 alpine
+```
+
+The tags are added to the repository of the image, unless `to` or the [`REPOSITORY`](#arg-instructions) of a Dockerfile names another one. Then, the image is copied there:
+
+```bash
+tuplip tag in ghcr.io/acme/app:sha-1a2b to ghcr.io/acme/release from _:1.2.3 alpine
+```
+
+All platforms of the image are kept, and so is its digest. Signatures that are stored separately are not copied to another repository.
+You need to be logged in to the registry, as for [`push`](#push).
+A local image that is called `in` has to be given with its tag, e.g., `tuplip tag in:latest from foo`.
+
 ### push
 
 `tuplip push` tags the given source image with all tags that the `build` command would generate,
