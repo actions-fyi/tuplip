@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/vladimirvivien/automi"
 )
 
@@ -122,6 +123,23 @@ func (s *TuplipSource) Tag(sourceTag string) (automi.Stream[string], error) {
 		return automi.Stream[string]{}, err
 	}
 	s.stream = s.stream.Each(s.dockerTag(docker, sourceTag))
+	return s.stream, nil
+}
+
+// TagIn extends the given stream by a stage that tags the source image in its registry with all incoming tags.
+// It needs no Docker daemon. If the source has no repository, the tags are added to the repository of the source image.
+func (s *TuplipSource) TagIn(sourceImage string) (automi.Stream[string], error) {
+	logger.Info("queueing tagging in registry", "source tag", sourceImage)
+	source, err := name.ParseReference(sourceImage)
+	if err != nil {
+		return automi.Stream[string]{}, err
+	}
+	if s.Repository == "" {
+		if s.Repository, err = repositoryOf(sourceImage); err != nil {
+			return automi.Stream[string]{}, err
+		}
+	}
+	s.stream = s.stream.Each(s.registryTag(source))
 	return s.stream, nil
 }
 
