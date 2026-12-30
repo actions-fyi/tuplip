@@ -12,6 +12,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
@@ -114,4 +115,19 @@ func TestTuplipSource_TagIn(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTuplipSource_Find_private(t *testing.T) {
+	repository := privateRegistry(t) + "/me/app"
+	ref, err := name.ParseReference(repository + ":1.2-slim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.Write(ref, empty.Image, remote.WithAuthFromKeychain(authn.DefaultKeychain)); err != nil {
+		t.Fatal(err)
+	}
+	source := new(Tuplip).FromSlice([]string{"_:1.2", "slim"})
+	source.Repository = repository
+	got, err := collect(t, source.Find())
+	checkTags(t, got, err, []string{"1.2-slim"}, false)
 }

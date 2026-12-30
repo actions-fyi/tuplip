@@ -278,6 +278,7 @@ This command helps you to find the most appropriate tag given your required depe
 It finds the tag matching as many of your given dependencies as possible with as little overhead as possible. 
 If several tags match equally well, it prints the one with the most precise versions, e.g., `3.8` instead of `3`.
 The repository to check can be on Docker Hub or in another registry (e.g., `ghcr.io/organization/repository`), as long as its tags follow the common convention.
+For a private repository, you need to be logged in to the registry, as for [`push`](#push).
 
 #### Why it is necessary
 
