@@ -225,3 +225,32 @@ func TestDockerEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestDockerClient_registryAuth(t *testing.T) {
+	// `docker login` stores the credentials of Docker Hub under the address of its index.
+	dockerConfig(t, `{"auths":{"https://index.docker.io/v1/":{"auth":"`+
+		base64.StdEncoding.EncodeToString([]byte("me:secret"))+`"}}}`)
+	client, err := newDockerClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for image, want := range map[string]string{
+		"acme/app:tag": "me", "docker.io/acme/app:tag": "me", "alpine": "me", "ghcr.io/acme/app:tag": "",
+	} {
+		encoded, err := client.registryAuth(image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := base64.URLEncoding.DecodeString(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var auth registry.AuthConfig
+		if err := json.Unmarshal(content, &auth); err != nil {
+			t.Fatal(err)
+		}
+		if auth.Username != want {
+			t.Errorf("credentials of %s = %q, want %q", image, auth.Username, want)
+		}
+	}
+}
