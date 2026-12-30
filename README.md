@@ -203,7 +203,8 @@ acme/app:1.0-tag
 
 `tuplip tag` tags the given source image with all tags that the `build` command would generate.
 A repository can be defined to be prefixed to the tags. Leave the argument out to use it without a repository. 
-Docker needs to be installed. If you usually need `sudo` for the docker cli, also use `sudo` for `tuplip`.
+Docker needs to be running, but the docker CLI isn't needed. If you usually need `sudo` for Docker, also use `sudo` for `tuplip`.
+tuplip respects `DOCKER_HOST` and the selected [Docker context](https://docs.docker.com/engine/manage-resources/contexts/).
 
 ```bash
 tuplip tag source-tag to acme/app from test _:0.0.1 -l
@@ -229,8 +230,9 @@ acme/app:latest
 `tuplip push` tags the given source image with all tags that the `build` command would generate,
 and pushes them afterwards. Contrasted to `docker push org/repository`, this method ensures that only the intended
 tags are pushed, and no accidentally pulled outdated ones with the same repository prefix.
-Docker needs to be installed. If you usually need `sudo` for the docker cli, also use `sudo` for `tuplip`.
-You need to be logged in to the registry (e.g., by calling `docker login` or `docker login ghcr.io`).
+Docker needs to be running, but the docker CLI isn't needed. If you usually need `sudo` for Docker, also use `sudo` for `tuplip`.
+tuplip respects `DOCKER_HOST` and the selected [Docker context](https://docs.docker.com/engine/manage-resources/contexts/).
+You need to be logged in to the registry (e.g., by calling `docker login` or `docker login ghcr.io`). tuplip uses these credentials.
 
 ```bash
 tuplip push source-tag to acme/app from test _:0.0.2
@@ -615,7 +617,7 @@ acme/app:foo
 acme/app:goo
 ```
 
-Notice that there is no `foo-goo` present since the given arguments are no tag components but simple input tags that are passed to docker.
+Notice that there is no `foo-goo` present since the given arguments are no tag components but simple input tags that are passed to Docker.
 
 ### filter
 
@@ -673,17 +675,15 @@ tuplip push image to acme/app from foo goo -s --verbose
 {"level":"info","message":"queueing read from slice"}
 {"level":"info","message":"straight channel enabled"}
 {"level":"info","message":"queueing tagging","source tag":"image"}
-{"level":"info","message":"execute","args":"docker"}
 {"level":"info","message":"queueing push"}
-{"level":"info","message":"execute","args":"docker"}
-{"level":"info","message":"execute","args":"docker tag image acme/app:foo"}
+{"level":"info","message":"tagging","source tag":"image","tag":"acme/app:foo"}
 {"level":"info","message":"tagged","tag":"acme/app:foo"}
 {"level":"info","message":"fetching tags for remote repository","repository":"acme/app"}
-{"level":"info","message":"execute","args":"docker push acme/app:foo"}
+{"level":"info","message":"pushing","tag":"acme/app:foo"}
 {"level":"info","message":"pushed","tag":"acme/app:foo"}
-{"level":"info","message":"execute","args":"docker tag image acme/app:goo"}
+{"level":"info","message":"tagging","source tag":"image","tag":"acme/app:goo"}
 {"level":"info","message":"tagged","tag":"acme/app:goo"}
-{"level":"info","message":"execute","args":"docker push acme/app:goo"}
+{"level":"info","message":"pushing","tag":"acme/app:goo"}
 {"level":"info","message":"pushed","tag":"acme/app:goo"}
 ```
 
