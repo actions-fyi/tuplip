@@ -21,7 +21,7 @@ type Tuplip struct {
 	ExcludeBase bool `short:"b" help:"excludes the base alias without version suffix from the considered version variants"`
 	// Filter excludes all tags without the given set of tag components from the output set.
 	Filter []string `short:"f" help:"excludes all tags without the given set of tag components from the output set"`
-	// Simulate prevents the execution of any Docker commands.
+	// Simulate prevents the execution of any Docker requests.
 	Simulate bool `hidden:""`
 	// AddLatest adds an additional 'latest' tag to the result set.
 	AddLatest bool `short:"l" help:"adds an additional 'latest' root tag to the result set"`
@@ -114,23 +114,25 @@ func (s *TuplipSource) Straight() automi.Stream[string] {
 	return s.stream
 }
 
-// Tag extends the given stream by a `docker tag` execution for all incoming tags.
+// Tag extends the given stream by a stage that tags the local source image with all incoming tags.
 func (s *TuplipSource) Tag(sourceTag string) (automi.Stream[string], error) {
 	logger.Info("queueing tagging", "source tag", sourceTag)
-	if err := s.requireDocker(); err != nil {
+	docker, err := s.connectDocker()
+	if err != nil {
 		return automi.Stream[string]{}, err
 	}
-	s.stream = s.stream.Each(s.dockerTag(sourceTag))
+	s.stream = s.stream.Each(s.dockerTag(docker, sourceTag))
 	return s.stream, nil
 }
 
-// Push extends the given stream by a `docker push` execution for all incoming tags.
+// Push extends the given stream by a stage that pushes the local images of all incoming tags.
 func (s *TuplipSource) Push() (automi.Stream[string], error) {
 	logger.Info("queueing push")
-	if err := s.requireDocker(); err != nil {
+	docker, err := s.connectDocker()
+	if err != nil {
 		return automi.Stream[string]{}, err
 	}
-	s.stream = s.stream.Each(s.dockerPush())
+	s.stream = s.stream.Each(s.dockerPush(docker))
 	return s.stream, nil
 }
 

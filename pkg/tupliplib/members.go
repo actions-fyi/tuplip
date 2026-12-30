@@ -1,12 +1,10 @@
 package tupliplib
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"iter"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -250,10 +248,13 @@ func (s *TuplipSource) prefix(inputTag string) (targetTag string) {
 }
 
 // dockerTag tags all inputTags given the sourceTag.
-func (s *TuplipSource) dockerTag(sourceTag string) func(ctx context.Context, inputTag string) error {
+func (s *TuplipSource) dockerTag(docker *dockerClient, sourceTag string) func(ctx context.Context, inputTag string) error {
 	return func(ctx context.Context, inputTag string) error {
-		if err := s.docker(ctx, "tag", sourceTag, inputTag); err != nil {
-			return err
+		logger.Info("tagging", "source tag", sourceTag, "tag", inputTag)
+		if !s.tuplip.Simulate {
+			if err := docker.tag(ctx, sourceTag, inputTag); err != nil {
+				return err
+			}
 		}
 		logger.Info("tagged", "tag", inputTag)
 		return nil
@@ -261,7 +262,7 @@ func (s *TuplipSource) dockerTag(sourceTag string) func(ctx context.Context, inp
 }
 
 // dockerPush pushes all inputTags to their registry and logs if a tag was already there.
-func (s *TuplipSource) dockerPush() func(ctx context.Context, targetTag string) error {
+func (s *TuplipSource) dockerPush(docker *dockerClient) func(ctx context.Context, targetTag string) error {
 	var once sync.Once
 	var remoteTags []string
 	return func(ctx context.Context, targetTag string) error {
@@ -269,8 +270,11 @@ func (s *TuplipSource) dockerPush() func(ctx context.Context, targetTag string) 
 			// The remote tags only affect the log message, so a repository that doesn't exist yet is no error.
 			remoteTags, _ = s.getTags(ctx)
 		})
-		if err := s.docker(ctx, "push", targetTag); err != nil {
-			return err
+		logger.Info("pushing", "tag", targetTag)
+		if !s.tuplip.Simulate {
+			if err := docker.push(ctx, targetTag); err != nil {
+				return err
+			}
 		}
 		inputTag := targetTag[strings.LastIndex(targetTag, VersionSeparator)+1:]
 		if slices.Contains(remoteTags, inputTag) {
@@ -282,21 +286,11 @@ func (s *TuplipSource) dockerPush() func(ctx context.Context, targetTag string) 
 	}
 }
 
-// requireDocker ensures that docker is available in the PATH.
-func (s *TuplipSource) requireDocker() error {
-	return s.docker(context.Background())
-}
-
-// docker executes the docker cli with the given arguments unless the execution is only simulated.
-func (s *TuplipSource) docker(ctx context.Context, args ...string) error {
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	command := strings.Join(cmd.Args, " ")
-	logger.Info("execute", "args", command)
+// connectDocker returns the client of the Docker daemon, or nil if the execution is only simulated.
+// The daemon doesn't need to be reachable before the first request.
+func (s *TuplipSource) connectDocker() (*dockerClient, error) {
 	if s.tuplip.Simulate {
-		return nil
+		return nil, nil
 	}
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: %w: %s", command, err, cmp.Or(strings.TrimSpace(string(output)), "no output"))
-	}
-	return nil
+	return newDockerClient()
 }

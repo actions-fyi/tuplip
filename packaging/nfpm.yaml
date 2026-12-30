@@ -14,9 +14,9 @@ description: |-
 homepage: https://github.com/actions-fyi/tuplip
 license: LGPL-3.0
 section: utils
-# Only the tag and push commands run the docker CLI.
+# Only the tag and push commands need the Docker daemon.
 suggests:
-  - docker-ce-cli | docker.io
+  - docker-ce | docker.io
 contents:
   - src: ${BUILD_DIR}/tuplip
     dst: /usr/bin/tuplip

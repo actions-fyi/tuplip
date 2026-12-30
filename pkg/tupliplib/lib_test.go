@@ -1,10 +1,8 @@
 package tupliplib
 
 import (
-	"context"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -397,15 +395,6 @@ func TestTuplipStream_PushStraightFromSlice(t *testing.T) {
 			got, err := tagAndPush(t, source)
 			checkTags(t, got, err, tt.want, tt.wantErr)
 		})
-	}
-}
-
-func TestTuplip_dockerFailure(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	if err := new(TuplipSource{tuplip: &Tuplip{}}).docker(context.Background(), "version"); err == nil {
-		t.Error("TuplipSource.docker() succeeds without docker")
-	} else if !strings.Contains(err.Error(), exec.ErrNotFound.Error()) {
-		t.Errorf("TuplipSource.docker() error = %v, want %v", err, exec.ErrNotFound)
 	}
 }
 
