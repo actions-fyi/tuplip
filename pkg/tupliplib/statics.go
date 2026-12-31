@@ -12,13 +12,18 @@ import (
 	"github.com/blang/semver/v4"
 )
 
-// distinct removes all sets that equal a previous one, and those without any elements, i.e., the vectors of which all
-// representations are excluded.
+// distinct drops empty sets and keeps each set at its first position.
+// A pre-release must stay in every combination even if an earlier alias produces the same tag.
 func distinct(sets []tagSet) []tagSet {
 	result := make([]tagSet, 0, len(sets))
 	for _, set := range sets {
-		if !set.empty() && !slices.ContainsFunc(result, set.Equal) {
+		if set.empty() {
+			continue
+		}
+		if i := slices.IndexFunc(result, set.Equal); i < 0 {
 			result = append(result, set)
+		} else if set.preRelease && !result[i].preRelease {
+			result[i] = set
 		}
 	}
 	return result
@@ -152,7 +157,7 @@ func startsWithName(part string) bool {
 		return false
 	}
 	_, err := semver.ParseTolerant(part)
-	return err != nil
+	return err != nil && !shortPreRelease.MatchString(part)
 }
 
 // findRepository checks if the given Dockerfile lines are from a valid Dockerfile and returns the REPOSITORY ARG
