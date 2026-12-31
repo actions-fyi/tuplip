@@ -76,6 +76,21 @@ func TestTuplip_FromFile(t *testing.T) {
 			dockerfile: "FROM golang:1.27rc1-alpine",
 			want:       []string{"golang1.27rc1", "alpine-golang1.27rc1"},
 		},
+		{
+			name:       "Short Pre-Release With Prefix",
+			dockerfile: "FROM python:v3.15.0b2-slim",
+			want:       []string{"python3.15.0b2", "python3.15.0b2-slim"},
+		},
+		{
+			name:       "Alias Before Matching Pre-Release",
+			dockerfile: "FROM app1.27rc1\nFROM app:v1.27rc1\nFROM alpine",
+			want:       []string{"app1.27rc1", "alpine-app1.27rc1"},
+		},
+		{
+			name:       "Alias After Matching Pre-Release",
+			dockerfile: "FROM app:v1.27rc1\nFROM app1.27rc1\nFROM alpine",
+			want:       []string{"app1.27rc1", "alpine-app1.27rc1"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -321,6 +321,16 @@ func Test_toTagVector(t *testing.T) {
 			wantVector: []string{"golang:v1.27", "alpine"},
 		},
 		{
+			name:       "Short Pre-Release With Prefix",
+			args:       args{"FROM app:v1.27rc1"},
+			wantVector: []string{"app:v1.27rc1"},
+		},
+		{
+			name:       "Name With Short Pre-Release",
+			args:       args{"FROM app:vips8.16rc1"},
+			wantVector: []string{"app", "vips:8.16rc1"},
+		},
+		{
 			name:       "Name And Date Instead Of Version",
 			args:       args{"FROM debian:bookworm-20240605"},
 			wantVector: []string{"debian", "bookworm", "20240605"},
